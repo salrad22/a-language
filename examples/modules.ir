@@ -1,0 +1,24 @@
+IMPORT "lib/math_utils.ir"
+
+BLOCK calculate
+  INTENT: "use imported math utility blocks"
+
+  INPUTS: none
+
+  OUTPUT:
+    total: number
+
+  STEPS:
+    1. SET x = 5
+    2. SET squared = CALL square WITH n=x
+    3. SET doubled = CALL double WITH n=x
+    4. SET total = squared + doubled
+    5. PRINT squared
+    6. PRINT doubled
+    7. PRINT total
+    8. RETURN total
+
+  PROOF:
+    - squared = 25
+    - doubled = 10
+    - total = 35

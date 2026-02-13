@@ -1,9 +1,11 @@
 import re
+import json
+import os
 
 MAX_LOOP_ITERATIONS = 10000
 
 
-def execute(block, all_blocks=None):
+def execute(block, all_blocks=None, inputs=None):
     """Execute a parsed IR block and return the result."""
     print(f"[BLOCK] {block['name']}")
     print(f"[INTENT] {block['intent']}")
@@ -11,8 +13,26 @@ def execute(block, all_blocks=None):
 
     variables = {}
     trace = []
+    events = []
 
-    return_value = execute_steps(block['steps'], variables, trace, all_blocks)
+    # Validate and inject inputs
+    if block['inputs']:
+        validate_inputs(block, inputs or {}, variables, trace)
+    elif inputs:
+        # Block declares no inputs but some were provided -- inject them anyway
+        for k, v in inputs.items():
+            variables[k] = v
+
+    return_value = execute_steps(block['steps'], variables, trace, all_blocks, events)
+
+    # Display events if any were emitted
+    if events:
+        print("[EVENTS]")
+        for event in events:
+            if event['data'] is not None:
+                print(f"  {event['name']}: {format_value(event['data'])}")
+            else:
+                print(f"  {event['name']}")
 
     # Run proof verification
     proof_passed = verify(block, return_value, variables, trace)
@@ -20,7 +40,36 @@ def execute(block, all_blocks=None):
     return return_value, proof_passed
 
 
-def execute_steps(steps, variables, trace, all_blocks=None):
+def validate_inputs(block, provided, variables, trace):
+    """Validate provided inputs against block's INPUTS declaration and inject into variables."""
+    declared = {inp['name']: inp['type'] for inp in block['inputs']}
+
+    # Check for missing required inputs
+    for name, declared_type in declared.items():
+        if name not in provided:
+            raise RuntimeError(
+                f"INPUT: Missing required input '{name}' (type: {declared_type})"
+            )
+        value = provided[name]
+        # Type-check the input
+        if not check_type(value, declared_type):
+            raise RuntimeError(
+                f"INPUT: '{name}' expected type '{declared_type}', "
+                f"got {type(value).__name__} ({value})"
+            )
+        variables[name] = value
+        trace.append({
+            'action': f"INPUT {name} = {format_value(value)} (type: {declared_type})",
+            'snapshot': snapshot_vars(variables)
+        })
+
+    # Warn about unexpected inputs
+    for name in provided:
+        if name not in declared:
+            print(f"  WARNING: Input '{name}' not declared in INPUTS section")
+
+
+def execute_steps(steps, variables, trace, all_blocks=None, events=None):
     """Execute a list of steps. Returns the last RETURN value or None."""
     return_value = None
 
@@ -39,6 +88,20 @@ def execute_steps(steps, variables, trace, all_blocks=None):
             variables[step['target']] = value
             trace.append({
                 'action': f"SET {step['target']} = {format_value(value)}",
+                'snapshot': snapshot_vars(variables)
+            })
+
+        elif action == 'SET_KEY':
+            target = step['target']
+            key = step['key']
+            if target not in variables:
+                raise RuntimeError(f"SET_KEY: Variable '{target}' is not defined")
+            if not isinstance(variables[target], dict):
+                raise RuntimeError(f"SET_KEY: Variable '{target}' is not a map")
+            value = evaluate(step['expression'], variables)
+            variables[target][key] = value
+            trace.append({
+                'action': f"SET {target}.{key} = {format_value(value)}",
                 'snapshot': snapshot_vars(variables)
             })
 
@@ -100,6 +163,99 @@ def execute_steps(steps, variables, trace, all_blocks=None):
                 'snapshot': snapshot_vars(variables)
             })
 
+        elif action == 'PERSIST':
+            source = step['source']
+            store = step['store']
+            if source not in variables:
+                raise RuntimeError(f"PERSIST: Variable '{source}' is not defined")
+            value = variables[source]
+            try:
+                store_dir = '.store'
+                os.makedirs(store_dir, exist_ok=True)
+                store_path = os.path.join(store_dir, f"{store}.json")
+                with open(store_path, 'w') as f:
+                    json.dump(value, f, indent=2)
+                trace.append({
+                    'action': f"PERSIST {source} -> \"{store}\"",
+                    'snapshot': snapshot_vars(variables)
+                })
+            except (OSError, TypeError) as e:
+                if on_fail:
+                    handle_on_fail(on_fail, variables, str(e), trace)
+                else:
+                    raise RuntimeError(f"PERSIST failed: {e}")
+
+        elif action == 'LOAD':
+            target = step['target']
+            store = step['store']
+            try:
+                store_path = os.path.join('.store', f"{store}.json")
+                with open(store_path, 'r') as f:
+                    value = json.load(f)
+                variables[target] = value
+                trace.append({
+                    'action': f"LOAD {target} <- \"{store}\"",
+                    'snapshot': snapshot_vars(variables)
+                })
+            except (OSError, json.JSONDecodeError) as e:
+                if on_fail:
+                    value = handle_on_fail(on_fail, variables, str(e), trace)
+                    variables[target] = value
+                else:
+                    raise RuntimeError(f"LOAD failed: {e}")
+
+        elif action == 'EMIT':
+            event_name = step['event']
+            data_var = step.get('data')
+            data = None
+            if data_var:
+                if data_var not in variables:
+                    raise RuntimeError(f"EMIT: Variable '{data_var}' is not defined")
+                data = variables[data_var]
+            event_entry = {'name': event_name, 'data': data}
+            if events is not None:
+                events.append(event_entry)
+            trace.append({
+                'action': f"EMIT \"{event_name}\"" + (f" {format_value(data)}" if data is not None else ""),
+                'snapshot': snapshot_vars(variables)
+            })
+
+        elif action == 'READ_FILE':
+            try:
+                filepath = evaluate(step['path'], variables)
+                with open(filepath, 'r') as f:
+                    content = f.read()
+                variables[step['target']] = content
+                trace.append({
+                    'action': f"READ_FILE {step['target']} <- \"{filepath}\"",
+                    'snapshot': snapshot_vars(variables)
+                })
+            except (OSError, IOError) as e:
+                if on_fail:
+                    value = handle_on_fail(on_fail, variables, str(e), trace)
+                    variables[step['target']] = value
+                else:
+                    raise RuntimeError(f"READ_FILE failed: {e}")
+
+        elif action == 'WRITE_FILE':
+            try:
+                filepath = evaluate(step['path'], variables)
+                source = step['source']
+                if source not in variables:
+                    raise RuntimeError(f"WRITE_FILE: Variable '{source}' is not defined")
+                content = variables[source]
+                with open(filepath, 'w') as f:
+                    f.write(format_value(content) if not isinstance(content, str) else content)
+                trace.append({
+                    'action': f"WRITE_FILE \"{filepath}\" <- {source}",
+                    'snapshot': snapshot_vars(variables)
+                })
+            except (OSError, IOError) as e:
+                if on_fail:
+                    handle_on_fail(on_fail, variables, str(e), trace)
+                else:
+                    raise RuntimeError(f"WRITE_FILE failed: {e}")
+
         elif action == 'CALL' or action == 'SET_CALL':
             block_name = step['block']
             if not all_blocks or block_name not in all_blocks:
@@ -120,7 +276,7 @@ def execute_steps(steps, variables, trace, all_blocks=None):
             try:
                 call_trace = []
                 call_result = execute_steps(
-                    called_block['steps'], call_vars, call_trace, all_blocks
+                    called_block['steps'], call_vars, call_trace, all_blocks, events
                 )
                 trace.extend(call_trace)
             except RuntimeError as e:
@@ -145,9 +301,9 @@ def execute_steps(steps, variables, trace, all_blocks=None):
             })
 
             if condition_result:
-                ret = execute_steps(step['then_steps'], variables, trace, all_blocks)
+                ret = execute_steps(step['then_steps'], variables, trace, all_blocks, events)
             else:
-                ret = execute_steps(step['else_steps'], variables, trace, all_blocks)
+                ret = execute_steps(step['else_steps'], variables, trace, all_blocks, events)
 
             if ret is not None:
                 return_value = ret
@@ -164,7 +320,7 @@ def execute_steps(steps, variables, trace, all_blocks=None):
                     'action': f"WHILE iteration {iteration}",
                     'snapshot': snapshot_vars(variables)
                 })
-                ret = execute_steps(step['body_steps'], variables, trace, all_blocks)
+                ret = execute_steps(step['body_steps'], variables, trace, all_blocks, events)
                 if ret is not None:
                     return_value = ret
 
@@ -212,6 +368,42 @@ def evaluate(expression, variables):
     if expression['type'] == 'list_literal':
         return [evaluate(item, variables) for item in expression['items']]
 
+    if expression['type'] == 'map_literal':
+        result = {}
+        for pair in expression['pairs']:
+            result[pair['key']] = evaluate(pair['value'], variables)
+        return result
+
+    if expression['type'] == 'dot_access':
+        target = expression['target']
+        if target not in variables:
+            raise RuntimeError(f"Variable '{target}' is not defined")
+        obj = variables[target]
+        if not isinstance(obj, dict):
+            raise RuntimeError(f"Variable '{target}' is not a map")
+        key = expression['key']
+        if key not in obj:
+            raise RuntimeError(f"Key '{key}' not found in map '{target}'")
+        return obj[key]
+
+    if expression['type'] == 'keys':
+        target = expression['target']
+        if target not in variables:
+            raise RuntimeError(f"Variable '{target}' is not defined")
+        obj = variables[target]
+        if not isinstance(obj, dict):
+            raise RuntimeError(f"KEYS: Variable '{target}' is not a map")
+        return list(obj.keys())
+
+    if expression['type'] == 'has_key':
+        target = expression['target']
+        if target not in variables:
+            raise RuntimeError(f"Variable '{target}' is not defined")
+        obj = variables[target]
+        if not isinstance(obj, dict):
+            raise RuntimeError(f"HAS_KEY: Variable '{target}' is not a map")
+        return expression['key'] in obj
+
     if expression['type'] == 'index':
         target = expression['target']
         if target not in variables:
@@ -234,9 +426,66 @@ def evaluate(expression, variables):
         if target not in variables:
             raise RuntimeError(f"Variable '{target}' is not defined")
         collection = variables[target]
-        if not isinstance(collection, list):
-            raise RuntimeError(f"LENGTH: Variable '{target}' is not a list")
-        return len(collection)
+        if isinstance(collection, (list, dict, str)):
+            return len(collection)
+        raise RuntimeError(f"LENGTH: Variable '{target}' is not a list, map, or text")
+
+    if expression['type'] == 'string_op':
+        op = expression['op']
+
+        if op == 'CONCAT':
+            left = evaluate(expression['left'], variables)
+            right = evaluate(expression['right'], variables)
+            return str(left) + str(right)
+
+        target = expression['target']
+        if target not in variables:
+            raise RuntimeError(f"{op}: Variable '{target}' is not defined")
+        value = variables[target]
+
+        if op == 'UPPER':
+            if not isinstance(value, str):
+                raise RuntimeError(f"UPPER: Variable '{target}' is not text")
+            return value.upper()
+        elif op == 'LOWER':
+            if not isinstance(value, str):
+                raise RuntimeError(f"LOWER: Variable '{target}' is not text")
+            return value.lower()
+        elif op == 'TRIM':
+            if not isinstance(value, str):
+                raise RuntimeError(f"TRIM: Variable '{target}' is not text")
+            return value.strip()
+        elif op == 'CONTAINS':
+            if not isinstance(value, str):
+                raise RuntimeError(f"CONTAINS: Variable '{target}' is not text")
+            return expression['substring'] in value
+        elif op == 'REPLACE':
+            if not isinstance(value, str):
+                raise RuntimeError(f"REPLACE: Variable '{target}' is not text")
+            return value.replace(expression['old'], expression['new'])
+        elif op == 'SPLIT':
+            if not isinstance(value, str):
+                raise RuntimeError(f"SPLIT: Variable '{target}' is not text")
+            return value.split(expression['delimiter'])
+        elif op == 'JOIN':
+            if not isinstance(value, list):
+                raise RuntimeError(f"JOIN: Variable '{target}' is not a list")
+            return expression['delimiter'].join(str(item) for item in value)
+        elif op == 'SUBSTRING':
+            if not isinstance(value, str):
+                raise RuntimeError(f"SUBSTRING: Variable '{target}' is not text")
+            return value[expression['start']:expression['end']]
+
+        raise RuntimeError(f"Unknown string operation: {op}")
+
+    if expression['type'] == 'type_check':
+        target = expression['target']
+        if target not in variables:
+            raise RuntimeError(f"Variable '{target}' is not defined")
+        result = check_type(variables[target], expression['type_name'])
+        if expression.get('negated'):
+            return not result
+        return result
 
     if expression['type'] == 'binary':
         left = evaluate(expression['left'], variables)
@@ -291,14 +540,25 @@ def evaluate(expression, variables):
 
 
 def snapshot_vars(variables):
-    """Deep copy variables for trace snapshot so list mutations don't affect history."""
-    return {k: (list(v) if isinstance(v, list) else v) for k, v in variables.items()}
+    """Deep copy variables for trace snapshot so mutations don't affect history."""
+    result = {}
+    for k, v in variables.items():
+        if isinstance(v, list):
+            result[k] = list(v)
+        elif isinstance(v, dict):
+            result[k] = dict(v)
+        else:
+            result[k] = v
+    return result
 
 
 def format_value(value):
     """Format a value for display."""
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, dict):
+        pairs = ", ".join(f"{k}: {format_value(v)}" for k, v in value.items())
+        return "{" + pairs + "}"
     if isinstance(value, list):
         items = ", ".join(format_value(v) for v in value)
         return f"[{items}]"
@@ -359,6 +619,14 @@ def check_condition(condition, return_value, variables):
         if isinstance(actual, list):
             return len(actual) > 0
         return True
+
+    # variable IS NOT type (negated type check)
+    match = re.match(r'^(\w+)\s+IS\s+NOT\s+(\w+)$', condition)
+    if match:
+        var_name = match.group(1)
+        expected_type = match.group(2)
+        actual = variables.get(var_name)
+        return not check_type(actual, expected_type)
 
     # variable IS type
     match = re.match(r'^(\w+)\s+IS\s+(\w+)$', condition)
@@ -425,7 +693,7 @@ def check_condition(condition, return_value, variables):
 
 
 def check_type(value, type_name):
-    """Check if a value matches a named type."""
+    """Check if a value matches a named type, including semantic types."""
     if type_name == 'number':
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     elif type_name == 'text':
@@ -434,6 +702,16 @@ def check_type(value, type_name):
         return isinstance(value, bool)
     elif type_name == 'list':
         return isinstance(value, list)
+    elif type_name == 'map':
+        return isinstance(value, dict)
+    elif type_name == 'email':
+        if not isinstance(value, str):
+            return False
+        return bool(re.match(r'^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$', value))
+    elif type_name == 'url':
+        if not isinstance(value, str):
+            return False
+        return bool(re.match(r'^https?://[a-zA-Z0-9.\-]+(?:\.[a-zA-Z]{2,})(?:/\S*)?$', value))
     return False
 
 

@@ -1,0 +1,32 @@
+BLOCK user_profile
+  INTENT: "demonstrate map operations with user profile data"
+
+  INPUTS: none
+
+  OUTPUT:
+    profile: map
+
+  STEPS:
+    1. SET profile = {name: "Rasha", age: 30, city: "Amman"}
+    2. SET username = profile.name
+    3. SET user_age = profile.age
+    4. PRINT username
+    5. PRINT user_age
+    6. SET profile.email = "rasha@example.com"
+    7. SET field_count = LENGTH profile
+    8. SET profile_keys = KEYS profile
+    9. SET has_name = HAS_KEY profile "name"
+    10. SET has_phone = HAS_KEY profile "phone"
+    11. PRINT field_count
+    12. PRINT has_name
+    13. PRINT has_phone
+    14. RETURN profile
+
+  PROOF:
+    - username = "Rasha"
+    - user_age = 30
+    - field_count = 4
+    - has_name = true
+    - has_phone = false
+    - profile IS map
+    - profile_keys IS list

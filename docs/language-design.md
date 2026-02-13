@@ -48,7 +48,7 @@ the full chain from intent to failure is inspectable.
 
 ## 3. Current State
 
-### What exists (v0.2)
+### What exists (v0.4)
 - Block structure: BLOCK, INTENT, INPUTS, OUTPUT, STEPS, PROOF
 - Step types: SET, PRINT, RETURN
 - Input handling: "none" only
@@ -254,27 +254,33 @@ Priority: The features that make this language unique.
 
 7. ~~ON_FAIL failure handling (ABORT + DEFAULT strategies)~~ DONE
 8. ~~VALIDATE with constraints~~ DONE
-9. Semantic types (email, url, etc.)
+9. ~~Semantic types (email, url validation in VALIDATE and PROOF)~~ DONE
 10. ~~Expanded PROOF conditions (IS type, IN membership, IS NOT empty)~~ DONE
-11. Input handling with constraints
+11. ~~Input handling with constraints (CLI args, type validation)~~ DONE
+
+PHASE 2 COMPLETE.
 
 ### Phase 3: Real-World Capability
 Priority: Make the language useful for actual tasks.
 
-12. Maps / key-value structures
-13. String operations
-14. File I/O
-15. EMIT events
-16. PERSIST data
-17. Module system (importing blocks from other files)
+12. ~~Maps / key-value structures ({key: value}, dot access, KEYS, HAS_KEY)~~ DONE
+13. ~~String operations (UPPER, LOWER, TRIM, CONCAT, CONTAINS, REPLACE, SPLIT, JOIN, SUBSTRING)~~ DONE
+14. ~~File I/O (READ_FILE, WRITE_FILE)~~ DONE
+15. ~~EMIT events (structured event logging)~~ DONE
+16. ~~PERSIST data (JSON-based persistence with PERSIST/LOAD)~~ DONE
+17. ~~Module system (IMPORT directive, cross-file CALL)~~ DONE
+
+PHASE 3 COMPLETE.
 
 ### Phase 4: LLM Integration
 Priority: Close the loop -- LLM generates IR from natural language.
 
-18. Formal grammar specification (BNF)
-19. LLM prompt templates for IR generation
-20. Validation tool (checks IR correctness before execution)
-21. IR-to-natural-language explainer (reverse direction)
+18. ~~Formal grammar specification (BNF) -- docs/grammar.bnf~~ DONE
+19. ~~LLM prompt templates for IR generation -- src/llm_prompts.py~~ DONE
+20. ~~Validation tool (static analysis before execution) -- src/ir_validator.py~~ DONE
+21. ~~IR-to-natural-language explainer (reverse direction) -- src/ir_explainer.py~~ DONE
+
+PHASE 4 COMPLETE. ALL FOUR PHASES DONE.
 
 
 ## 7. Architectural Decisions
@@ -319,3 +325,12 @@ verification live here.
 | 2026-02-14 | ON_FAIL per-step attachment | More precise than try/catch blocks -- each step owns its failure |
 | 2026-02-14 | ABORT shows cause chain | Custom message + underlying error, full diagnostic path |
 | 2026-02-14 | VALIDATE as standalone step | Guard/assertion independent from SET, checks conditions inline |
+| 2026-02-14 | Semantic types via regex | email/url validated by pattern matching in check_type() |
+| 2026-02-14 | CLI input with type checking | Inputs validated against INPUTS declaration at entry |
+| 2026-02-14 | Maps as Python dicts | Simple internal representation, {key: value} syntax |
+| 2026-02-14 | Keyword-style string ops | UPPER var not var.upper() -- consistent with language style |
+| 2026-02-14 | Events as structured log | EMIT collects events displayed in [EVENTS] section |
+| 2026-02-14 | JSON persistence | PERSIST/LOAD use .store/ directory with JSON files |
+| 2026-02-14 | IMPORT with relative paths | Modules resolved relative to importing file |
+| 2026-02-14 | Static validator | Catches undefined vars, missing blocks before execution |
+| 2026-02-14 | Explainer for reverse direction | IR -> natural language closes the Human->LLM->IR->Human loop |

@@ -1,0 +1,23 @@
+BLOCK file_operations
+  INTENT: "demonstrate reading and writing files"
+
+  INPUTS: none
+
+  OUTPUT:
+    content: text
+
+  STEPS:
+    1. SET message = "Hello from A-Languae!"
+    2. SET filepath = "examples/test_output.txt"
+    3. WRITE_FILE filepath message
+    4. READ_FILE content filepath
+    5. PRINT content
+    6. SET matches = content == message
+    7. VALIDATE matches == true
+    8. RETURN content
+
+  PROOF:
+    - content = "Hello from A-Languae!"
+    - matches = true
+    - content IS text
+    - content IS NOT empty

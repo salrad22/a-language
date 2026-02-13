@@ -1,0 +1,23 @@
+BLOCK save_and_load
+  INTENT: "demonstrate data persistence across operations"
+
+  INPUTS: none
+
+  OUTPUT:
+    loaded: map
+
+  STEPS:
+    1. SET user = {name: "Rasha", score: 100, level: 5}
+    2. PERSIST user TO "player_data"
+    3. SET loaded = {}
+    4. LOAD loaded FROM "player_data"
+    5. SET loaded_name = loaded.name
+    6. SET loaded_score = loaded.score
+    7. PRINT loaded_name
+    8. PRINT loaded_score
+    9. RETURN loaded
+
+  PROOF:
+    - loaded_name = "Rasha"
+    - loaded_score = 100
+    - loaded IS map

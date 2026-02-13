@@ -1,13 +1,51 @@
 import re
+import os
 
 
-def parse_program(source):
-    """Parse IR source into a list of blocks (multi-block support)."""
+def parse_program(source, base_path=None):
+    """Parse IR source into a list of blocks (multi-block support with imports)."""
     lines = source.strip().split('\n')
+    imports = []
+    block_lines = []
+
+    # Separate IMPORT directives from block content
+    for line in lines:
+        stripped = line.strip()
+        match = re.match(r'^IMPORT\s+"(.+)"$', stripped)
+        if match:
+            imports.append(match.group(1))
+        else:
+            block_lines.append(line)
+
+    # Parse imported files first
+    blocks = {}
+    block_order = []
+    imported_set = set()
+
+    for import_path in imports:
+        if base_path:
+            full_path = os.path.join(base_path, import_path)
+        else:
+            full_path = import_path
+        if full_path in imported_set:
+            continue
+        imported_set.add(full_path)
+        try:
+            with open(full_path, 'r') as f:
+                import_source = f.read()
+            import_dir = os.path.dirname(full_path)
+            imp_blocks, imp_order = parse_program(import_source, base_path=import_dir)
+            blocks.update(imp_blocks)
+            block_order.extend(imp_order)
+        except FileNotFoundError:
+            raise SyntaxError(f"IMPORT: File '{full_path}' not found")
+
+    # Parse blocks from this file
     block_chunks = []
     current_chunk = []
+    remaining = '\n'.join(block_lines)
 
-    for line in lines:
+    for line in remaining.split('\n'):
         stripped = line.strip()
         if stripped.startswith('BLOCK ') and current_chunk:
             block_chunks.append('\n'.join(current_chunk))
@@ -17,9 +55,10 @@ def parse_program(source):
     if current_chunk:
         block_chunks.append('\n'.join(current_chunk))
 
-    blocks = {}
-    block_order = []
     for chunk in block_chunks:
+        chunk_stripped = chunk.strip()
+        if not chunk_stripped:
+            continue
         block = parse(chunk)
         blocks[block['name']] = block
         block_order.append(block['name'])
@@ -242,6 +281,15 @@ def parse_step(text):
         block_name = match.group(2)
         return {'action': 'SET_CALL', 'target': target, 'block': block_name, 'args': {}}
 
+    # SET map.key = expression (dot assignment)
+    match = re.match(r'SET\s+(\w+)\.(\w+)\s*=\s*(.*)', text)
+    if match:
+        target = match.group(1)
+        key = match.group(2)
+        expr_text = match.group(3).strip()
+        expression = parse_expression(expr_text)
+        return {'action': 'SET_KEY', 'target': target, 'key': key, 'expression': expression}
+
     # SET variable = expression
     match = re.match(r'SET\s+(\w+)\s*=\s*(.*)', text)
     if match:
@@ -285,6 +333,47 @@ def parse_step(text):
     match = re.match(r'RETURN\s+(\w+)', text)
     if match:
         return {'action': 'RETURN', 'target': match.group(1)}
+
+    # PERSIST variable TO "store_name"
+    match = re.match(r'^PERSIST\s+(\w+)\s+TO\s+"(\w+)"$', text)
+    if match:
+        return {'action': 'PERSIST', 'source': match.group(1), 'store': match.group(2)}
+
+    # LOAD variable FROM "store_name"
+    match = re.match(r'^LOAD\s+(\w+)\s+FROM\s+"(\w+)"$', text)
+    if match:
+        return {'action': 'LOAD', 'target': match.group(1), 'store': match.group(2)}
+
+    # EMIT "event_name" variable
+    match = re.match(r'^EMIT\s+"(\w+)"\s+(\w+)$', text)
+    if match:
+        return {'action': 'EMIT', 'event': match.group(1), 'data': match.group(2)}
+    # EMIT "event_name" (no data)
+    match = re.match(r'^EMIT\s+"(\w+)"$', text)
+    if match:
+        return {'action': 'EMIT', 'event': match.group(1), 'data': None}
+
+    # READ_FILE variable "path" (or READ_FILE variable path_var)
+    match = re.match(r'^READ_FILE\s+(\w+)\s+"(.*)"$', text)
+    if match:
+        return {'action': 'READ_FILE', 'target': match.group(1),
+                'path': {'type': 'literal', 'value_type': 'text', 'value': match.group(2)}}
+    match = re.match(r'^READ_FILE\s+(\w+)\s+(\w+)$', text)
+    if match:
+        return {'action': 'READ_FILE', 'target': match.group(1),
+                'path': {'type': 'variable', 'name': match.group(2)}}
+
+    # WRITE_FILE "path" variable (or WRITE_FILE path_var variable)
+    match = re.match(r'^WRITE_FILE\s+"(.*)"\s+(\w+)$', text)
+    if match:
+        return {'action': 'WRITE_FILE',
+                'path': {'type': 'literal', 'value_type': 'text', 'value': match.group(1)},
+                'source': match.group(2)}
+    match = re.match(r'^WRITE_FILE\s+(\w+)\s+(\w+)$', text)
+    if match:
+        return {'action': 'WRITE_FILE',
+                'path': {'type': 'variable', 'name': match.group(1)},
+                'source': match.group(2)}
 
     raise SyntaxError(f"Unknown step: {text}")
 
@@ -350,6 +439,80 @@ def parse_expression(text):
             items.append(parse_expression(item_text.strip()))
         return {'type': 'list_literal', 'items': items}
 
+    # Map literal: {key: value, key: value}
+    match = re.match(r'^\{(.*)\}$', text)
+    if match:
+        inner = match.group(1).strip()
+        if not inner:
+            return {'type': 'map_literal', 'pairs': []}
+        pairs = []
+        for pair_text in split_map_items(inner):
+            pair_match = re.match(r'^(\w+)\s*:\s*(.+)$', pair_text.strip())
+            if pair_match:
+                pairs.append({
+                    'key': pair_match.group(1),
+                    'value': parse_expression(pair_match.group(2).strip())
+                })
+            else:
+                raise SyntaxError(f"Invalid map entry: {pair_text}")
+        return {'type': 'map_literal', 'pairs': pairs}
+
+    # KEYS variable (get list of map keys)
+    match = re.match(r'^KEYS\s+(\w+)$', text)
+    if match:
+        return {'type': 'keys', 'target': match.group(1)}
+
+    # HAS_KEY variable key_name
+    match = re.match(r'^HAS_KEY\s+(\w+)\s+"(\w+)"$', text)
+    if match:
+        return {'type': 'has_key', 'target': match.group(1), 'key': match.group(2)}
+
+    # String operations (single-arg: variable)
+    # UPPER variable, LOWER variable, TRIM variable
+    for op in ['UPPER', 'LOWER', 'TRIM']:
+        match = re.match(rf'^{op}\s+(\w+)$', text)
+        if match:
+            return {'type': 'string_op', 'op': op, 'target': match.group(1)}
+
+    # CONCAT expr expr (two expressions -- careful with string literals)
+    match = re.match(r'^CONCAT\s+(.*)', text)
+    if match:
+        rest = match.group(1).strip()
+        left_text, right_text = split_concat_args(rest)
+        left = parse_expression(left_text)
+        right = parse_expression(right_text)
+        return {'type': 'string_op', 'op': 'CONCAT', 'left': left, 'right': right}
+
+    # CONTAINS variable "substring"
+    match = re.match(r'^CONTAINS\s+(\w+)\s+"(.*)"$', text)
+    if match:
+        return {'type': 'string_op', 'op': 'CONTAINS', 'target': match.group(1),
+                'substring': match.group(2)}
+
+    # REPLACE variable "old" "new"
+    match = re.match(r'^REPLACE\s+(\w+)\s+"(.*)"\s+"(.*)"$', text)
+    if match:
+        return {'type': 'string_op', 'op': 'REPLACE', 'target': match.group(1),
+                'old': match.group(2), 'new': match.group(3)}
+
+    # SPLIT variable "delimiter"
+    match = re.match(r'^SPLIT\s+(\w+)\s+"(.*)"$', text)
+    if match:
+        return {'type': 'string_op', 'op': 'SPLIT', 'target': match.group(1),
+                'delimiter': match.group(2)}
+
+    # JOIN variable "delimiter"
+    match = re.match(r'^JOIN\s+(\w+)\s+"(.*)"$', text)
+    if match:
+        return {'type': 'string_op', 'op': 'JOIN', 'target': match.group(1),
+                'delimiter': match.group(2)}
+
+    # SUBSTRING variable start end
+    match = re.match(r'^SUBSTRING\s+(\w+)\s+(\d+)\s+(\d+)$', text)
+    if match:
+        return {'type': 'string_op', 'op': 'SUBSTRING', 'target': match.group(1),
+                'start': int(match.group(2)), 'end': int(match.group(3))}
+
     # LENGTH variable
     match = re.match(r'^LENGTH\s+(\w+)$', text)
     if match:
@@ -361,6 +524,18 @@ def parse_expression(text):
         var_name = match.group(1)
         index_expr = parse_expression(match.group(2).strip())
         return {'type': 'index', 'target': var_name, 'index': index_expr}
+
+    # Type check: variable IS NOT type
+    match = re.match(r'^(\w+)\s+IS\s+NOT\s+(\w+)$', text)
+    if match:
+        return {'type': 'type_check', 'target': match.group(1),
+                'type_name': match.group(2), 'negated': True}
+
+    # Type check: variable IS type
+    match = re.match(r'^(\w+)\s+IS\s+(\w+)$', text)
+    if match:
+        return {'type': 'type_check', 'target': match.group(1),
+                'type_name': match.group(2), 'negated': False}
 
     # Logical: left AND/OR right
     for op in ['AND', 'OR']:
@@ -440,6 +615,52 @@ def split_list_items(text):
     return items
 
 
+def split_concat_args(text):
+    """Split CONCAT arguments, respecting quoted strings."""
+    # If first arg is a quoted string, find its end
+    if text.startswith('"'):
+        end_quote = text.index('"', 1)
+        left = text[:end_quote + 1]
+        right = text[end_quote + 1:].strip()
+        return left, right
+    # Otherwise split at first space
+    parts = text.split(None, 1)
+    if len(parts) == 2:
+        return parts[0], parts[1]
+    raise SyntaxError(f"CONCAT requires two arguments: {text}")
+
+
+def split_map_items(text):
+    """Split comma-separated map entries, respecting nested brackets, braces, and quotes."""
+    items = []
+    depth = 0
+    current = []
+    in_string = False
+
+    for char in text:
+        if char == '"':
+            in_string = not in_string
+            current.append(char)
+        elif in_string:
+            current.append(char)
+        elif char in ('[', '{'):
+            depth += 1
+            current.append(char)
+        elif char in (']', '}'):
+            depth -= 1
+            current.append(char)
+        elif char == ',' and depth == 0:
+            items.append(''.join(current).strip())
+            current = []
+        else:
+            current.append(char)
+
+    if current:
+        items.append(''.join(current).strip())
+
+    return items
+
+
 def parse_atom(text):
     """Parse a single value: string, boolean, number, or variable reference."""
 
@@ -462,6 +683,11 @@ def parse_atom(text):
             return {'type': 'literal', 'value_type': 'number', 'value': int(text)}
     except ValueError:
         pass
+
+    # Dot access: map.key
+    match = re.match(r'^(\w+)\.(\w+)$', text)
+    if match:
+        return {'type': 'dot_access', 'target': match.group(1), 'key': match.group(2)}
 
     # Variable reference
     if re.match(r'^\w+$', text):

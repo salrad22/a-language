@@ -1,0 +1,44 @@
+BLOCK string_operations
+  INTENT: "demonstrate all string operations"
+
+  INPUTS: none
+
+  OUTPUT:
+    result: text
+
+  STEPS:
+    1. SET greeting = "  Hello, World!  "
+    2. SET trimmed = TRIM greeting
+    3. SET upper = UPPER trimmed
+    4. SET lower = LOWER trimmed
+    5. SET has_world = CONTAINS trimmed "World"
+    6. SET has_mars = CONTAINS trimmed "Mars"
+    7. SET replaced = REPLACE trimmed "World" "A-Languae"
+    8. SET csv = "one,two,three"
+    9. SET parts = SPLIT csv ","
+    10. SET rejoined = JOIN parts " - "
+    11. SET sub = SUBSTRING trimmed 0 5
+    12. SET name = "Rasha"
+    13. SET full = CONCAT "Welcome, " name
+    14. SET str_len = LENGTH trimmed
+    15. PRINT trimmed
+    16. PRINT upper
+    17. PRINT lower
+    18. PRINT replaced
+    19. PRINT rejoined
+    20. PRINT sub
+    21. PRINT full
+    22. RETURN replaced
+
+  PROOF:
+    - trimmed = "Hello, World!"
+    - upper = "HELLO, WORLD!"
+    - lower = "hello, world!"
+    - has_world = true
+    - has_mars = false
+    - replaced = "Hello, A-Languae!"
+    - rejoined = "one - two - three"
+    - sub = "Hello"
+    - full = "Welcome, Rasha"
+    - str_len = 13
+    - parts IS list

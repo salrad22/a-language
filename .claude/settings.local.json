@@ -3,7 +3,11 @@
     "allow": [
       "Bash(python:*)",
       "Bash(python3:*)",
-      "Bash(/mnt/c/users/rasha/a-languae/venv/Scripts/python.exe:*)"
+      "Bash(/mnt/c/users/rasha/a-languae/venv/Scripts/python.exe:*)",
+      "Bash(for f in examples/hello.ir examples/arithmetic.ir examples/conditionals.ir examples/loops.ir examples/lists.ir examples/multi_block.ir examples/on_fail.ir examples/validate.ir examples/semantic_types.ir)",
+      "Bash(do echo \"=== $f ===\")",
+      "Bash(venv/Scripts/python.exe:*)",
+      "Bash(done)"
     ]
   }
 }

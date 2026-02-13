@@ -1,0 +1,26 @@
+BLOCK greet_user
+  INTENT: "greet a user by name and calculate birth year from age"
+
+  INPUTS:
+    name: text
+    age: number
+
+  OUTPUT:
+    greeting: text
+
+  STEPS:
+    1. SET current_year = 2026
+    2. SET birth_year = current_year - age
+    3. VALIDATE age > 0
+    4. VALIDATE age < 150
+    5. PRINT name
+    6. PRINT birth_year
+    7. SET greeting = "hello"
+    8. RETURN greeting
+
+  PROOF:
+    - name IS text
+    - age IS number
+    - birth_year IS number
+    - birth_year > 1800
+    - birth_year < 2026

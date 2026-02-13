@@ -1,0 +1,25 @@
+BLOCK order_pipeline
+  INTENT: "process an order and emit events at each stage"
+
+  INPUTS: none
+
+  OUTPUT:
+    status: text
+
+  STEPS:
+    1. SET order_id = 1001
+    2. SET amount = 99.99
+    3. EMIT "order_received" order_id
+    4. VALIDATE amount > 0
+    5. EMIT "payment_validated"
+    6. SET discount = 10
+    7. SET final = amount - discount
+    8. EMIT "discount_applied" discount
+    9. SET status = "completed"
+    10. EMIT "order_completed" status
+    11. RETURN status
+
+  PROOF:
+    - status = "completed"
+    - final = 89.99
+    - final IS number

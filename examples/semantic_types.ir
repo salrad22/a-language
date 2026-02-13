@@ -1,0 +1,27 @@
+BLOCK validate_contact
+  INTENT: "validate contact information using semantic types"
+
+  INPUTS: none
+
+  OUTPUT:
+    status: text
+
+  STEPS:
+    1. SET email = "rasha@example.com"
+    2. SET website = "https://example.com/profile"
+    3. SET bad_email = "not-an-email"
+    4. SET bad_url = "ftp://nope"
+    5. VALIDATE email IS email
+    6. VALIDATE website IS url
+    7. VALIDATE bad_email IS NOT email
+    8. VALIDATE bad_url IS NOT url
+    9. SET status = "all validated"
+    10. RETURN status
+
+  PROOF:
+    - email IS email
+    - website IS url
+    - bad_email IS NOT email
+    - bad_url IS NOT url
+    - email IS text
+    - status = "all validated"

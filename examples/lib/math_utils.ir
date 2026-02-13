@@ -1,0 +1,25 @@
+BLOCK square
+  INTENT: "calculate the square of a number"
+
+  INPUTS:
+    n: number
+
+  OUTPUT:
+    result: number
+
+  STEPS:
+    1. SET result = n * n
+    2. RETURN result
+
+BLOCK double
+  INTENT: "double a number"
+
+  INPUTS:
+    n: number
+
+  OUTPUT:
+    result: number
+
+  STEPS:
+    1. SET result = n + n
+    2. RETURN result
