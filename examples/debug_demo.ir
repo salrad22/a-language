@@ -1,0 +1,17 @@
+BLOCK tax_calculation
+  INTENT: "calculate tax on a purchase"
+
+  INPUTS: none
+
+  OUTPUT:
+    tax: number
+
+  STEPS:
+    1. SET price = 100
+    2. SET rate = 0.2
+    3. SET tax = price * rate
+    4. RETURN tax
+
+  PROOF:
+    - RETURNED tax = 15
+    - tax < 20

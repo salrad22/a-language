@@ -1,0 +1,15 @@
+BLOCK hello_world
+  INTENT: "greet the world with our first program"
+
+  INPUTS: none
+
+  OUTPUT:
+    message: text
+
+  STEPS:
+    1. SET message = "Hello, World!"
+    2. PRINT message
+    3. RETURN message
+
+  PROOF:
+    - RETURNED message = "Hello, World!"

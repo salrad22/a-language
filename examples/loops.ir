@@ -1,0 +1,22 @@
+BLOCK factorial
+  INTENT: "calculate the factorial of a number"
+
+  INPUTS: none
+
+  OUTPUT:
+    result: number
+
+  STEPS:
+    1. SET n = 5
+    2. SET result = 1
+    3. SET counter = n
+    4. WHILE counter > 0 DO
+    5.   SET result = result * counter
+    6.   SET counter = counter - 1
+    7. ENDWHILE
+    8. PRINT result
+    9. RETURN result
+
+  PROOF:
+    - RETURNED result = 120
+    - counter = 0

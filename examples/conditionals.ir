@@ -1,0 +1,29 @@
+BLOCK grade_score
+  INTENT: "assign a letter grade based on a numeric score"
+
+  INPUTS: none
+
+  OUTPUT:
+    grade: text
+
+  STEPS:
+    1. SET score = 85
+    2. IF score >= 90 THEN
+    3.   SET grade = "A"
+    4. ELSE
+    5.   IF score >= 80 THEN
+    6.     SET grade = "B"
+    7.   ELSE
+    8.     IF score >= 70 THEN
+    9.       SET grade = "C"
+    10.    ELSE
+    11.      SET grade = "F"
+    12.    ENDIF
+    13.  ENDIF
+    14. ENDIF
+    15. PRINT grade
+    16. RETURN grade
+
+  PROOF:
+    - RETURNED grade = "B"
+    - score >= 80

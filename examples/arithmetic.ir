@@ -1,0 +1,27 @@
+BLOCK basic_math
+  INTENT: "demonstrate arithmetic operations with numbers"
+
+  INPUTS: none
+
+  OUTPUT:
+    result: number
+
+  STEPS:
+    1. SET a = 10
+    2. SET b = 3
+    3. SET sum = a + b
+    4. SET diff = a - b
+    5. SET product = a * b
+    6. SET half = a / 2
+    7. PRINT sum
+    8. PRINT diff
+    9. PRINT product
+    10. PRINT half
+    11. RETURN product
+
+  PROOF:
+    - sum = 13
+    - diff = 7
+    - product = 30
+    - half = 5
+    - RETURNED product = 30

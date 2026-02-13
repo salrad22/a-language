@@ -1,0 +1,296 @@
+import re
+
+
+def parse(source):
+    """Parse IR source text into a structured block dictionary."""
+    lines = source.strip().split('\n')
+    block = {
+        'name': None,
+        'intent': None,
+        'inputs': [],
+        'output': {},
+        'steps': [],
+        'proof': []
+    }
+
+    current_section = None
+    raw_steps = []
+
+    for line in lines:
+        stripped = line.strip()
+
+        # Skip empty lines and comments
+        if not stripped or stripped.startswith('#'):
+            continue
+
+        # Block header
+        if stripped.startswith('BLOCK '):
+            block['name'] = stripped[6:].strip()
+            current_section = None
+            continue
+
+        # Intent
+        if stripped.startswith('INTENT:'):
+            block['intent'] = stripped[7:].strip().strip('"')
+            current_section = None
+            continue
+
+        # Section: INPUTS
+        if stripped.startswith('INPUTS:'):
+            rest = stripped[7:].strip()
+            if rest.lower() == 'none':
+                block['inputs'] = []
+                current_section = None
+            else:
+                current_section = 'inputs'
+            continue
+
+        # Section: OUTPUT
+        if stripped.startswith('OUTPUT:'):
+            current_section = 'output'
+            continue
+
+        # Section: STEPS
+        if stripped.startswith('STEPS:'):
+            current_section = 'steps'
+            continue
+
+        # Section: PROOF
+        if stripped.startswith('PROOF:'):
+            current_section = 'proof'
+            continue
+
+        # Parse content based on current section
+        if current_section == 'inputs':
+            match = re.match(r'(\w+):\s*(.+)', stripped)
+            if match:
+                name = match.group(1)
+                type_info = match.group(2).strip()
+                block['inputs'].append({'name': name, 'type': type_info})
+
+        elif current_section == 'output':
+            match = re.match(r'(\w+):\s*(\w+)', stripped)
+            if match:
+                block['output'][match.group(1)] = match.group(2)
+
+        elif current_section == 'steps':
+            match = re.match(r'\d+\.\s+(.*)', stripped)
+            if match:
+                raw_steps.append(match.group(1).strip())
+
+        elif current_section == 'proof':
+            if stripped.startswith('-'):
+                condition = stripped[1:].strip()
+                block['proof'].append(condition)
+
+    # Parse steps with nesting support
+    block['steps'] = parse_steps(raw_steps)
+
+    validate_block(block)
+    return block
+
+
+def parse_steps(raw_lines):
+    """Parse a list of raw step lines, handling nested IF/WHILE blocks."""
+    steps = []
+    i = 0
+
+    while i < len(raw_lines):
+        line = raw_lines[i]
+
+        # IF ... THEN
+        match = re.match(r'^IF\s+(.+)\s+THEN$', line)
+        if match:
+            condition = parse_expression(match.group(1).strip())
+            then_lines = []
+            else_lines = []
+            current_branch = then_lines
+            depth = 1
+            i += 1
+
+            while i < len(raw_lines) and depth > 0:
+                check = raw_lines[i]
+
+                if re.match(r'^IF\s+.+\s+THEN$', check):
+                    depth += 1
+                    current_branch.append(check)
+                elif check == 'ENDIF' and depth == 1:
+                    depth = 0
+                elif check == 'ELSE' and depth == 1:
+                    current_branch = else_lines
+                elif check == 'ENDIF':
+                    depth -= 1
+                    current_branch.append(check)
+                else:
+                    current_branch.append(check)
+
+                i += 1
+
+            if depth != 0:
+                raise SyntaxError("IF without matching ENDIF")
+
+            steps.append({
+                'action': 'IF',
+                'condition': condition,
+                'then_steps': parse_steps(then_lines),
+                'else_steps': parse_steps(else_lines)
+            })
+            continue
+
+        # WHILE ... DO
+        match = re.match(r'^WHILE\s+(.+)\s+DO$', line)
+        if match:
+            condition = parse_expression(match.group(1).strip())
+            body_lines = []
+            depth = 1
+            i += 1
+
+            while i < len(raw_lines) and depth > 0:
+                check = raw_lines[i]
+
+                if re.match(r'^WHILE\s+.+\s+DO$', check):
+                    depth += 1
+                    body_lines.append(check)
+                elif check == 'ENDWHILE' and depth == 1:
+                    depth = 0
+                elif check == 'ENDWHILE':
+                    depth -= 1
+                    body_lines.append(check)
+                else:
+                    body_lines.append(check)
+
+                i += 1
+
+            if depth != 0:
+                raise SyntaxError("WHILE without matching ENDWHILE")
+
+            steps.append({
+                'action': 'WHILE',
+                'condition': condition,
+                'body_steps': parse_steps(body_lines)
+            })
+            continue
+
+        # Skip structural markers that might appear standalone
+        if line in ('ELSE', 'ENDIF', 'ENDWHILE'):
+            raise SyntaxError(f"Unexpected '{line}' outside of control block")
+
+        # Regular step
+        steps.append(parse_step(line))
+        i += 1
+
+    return steps
+
+
+def parse_step(text):
+    """Parse a single step into an action dictionary."""
+
+    # SET variable = expression
+    match = re.match(r'SET\s+(\w+)\s*=\s*(.*)', text)
+    if match:
+        target = match.group(1)
+        expr_text = match.group(2).strip()
+        expression = parse_expression(expr_text)
+        return {'action': 'SET', 'target': target, 'expression': expression}
+
+    # PRINT variable
+    match = re.match(r'PRINT\s+(\w+)', text)
+    if match:
+        return {'action': 'PRINT', 'target': match.group(1)}
+
+    # RETURN variable
+    match = re.match(r'RETURN\s+(\w+)', text)
+    if match:
+        return {'action': 'RETURN', 'target': match.group(1)}
+
+    raise SyntaxError(f"Unknown step: {text}")
+
+
+def parse_expression(text):
+    """Parse an expression into a structured dictionary."""
+
+    # String literal: "..."
+    match = re.match(r'^"(.*)"$', text)
+    if match:
+        return {'type': 'literal', 'value_type': 'text', 'value': match.group(1)}
+
+    # Logical: left AND/OR right
+    for op in ['AND', 'OR']:
+        parts = text.split(f' {op} ', 1)
+        if len(parts) == 2:
+            left = parse_expression(parts[0].strip())
+            right = parse_expression(parts[1].strip())
+            return {'type': 'logical', 'operator': op, 'left': left, 'right': right}
+
+    # Logical: NOT expr
+    if text.startswith('NOT '):
+        operand = parse_expression(text[4:].strip())
+        return {'type': 'logical', 'operator': 'NOT', 'operand': operand}
+
+    # Comparison operators (check two-char before single-char)
+    for op in ['>=', '<=', '!=', '==']:
+        pattern = rf'^(.+?)\s*{re.escape(op)}\s*(.+)$'
+        match = re.match(pattern, text)
+        if match:
+            left = parse_atom(match.group(1).strip())
+            right = parse_atom(match.group(2).strip())
+            return {'type': 'comparison', 'operator': op, 'left': left, 'right': right}
+
+    for op in ['>', '<']:
+        pattern = rf'^(.+?)\s*{re.escape(op)}\s*(.+)$'
+        match = re.match(pattern, text)
+        if match:
+            left = parse_atom(match.group(1).strip())
+            right = parse_atom(match.group(2).strip())
+            return {'type': 'comparison', 'operator': op, 'left': left, 'right': right}
+
+    # Arithmetic binary: left op right
+    match = re.match(r'^(.+?)\s*([+\-*/])\s*(.+)$', text)
+    if match:
+        left = parse_atom(match.group(1).strip())
+        operator = match.group(2)
+        right = parse_atom(match.group(3).strip())
+        return {
+            'type': 'binary',
+            'operator': operator,
+            'left': left,
+            'right': right
+        }
+
+    # Single atom (number, boolean, or variable)
+    return parse_atom(text)
+
+
+def parse_atom(text):
+    """Parse a single value: boolean, number literal, or variable reference."""
+
+    # Boolean literals
+    if text == 'true':
+        return {'type': 'literal', 'value_type': 'boolean', 'value': True}
+    if text == 'false':
+        return {'type': 'literal', 'value_type': 'boolean', 'value': False}
+
+    # Number literal
+    try:
+        if '.' in text:
+            return {'type': 'literal', 'value_type': 'number', 'value': float(text)}
+        else:
+            return {'type': 'literal', 'value_type': 'number', 'value': int(text)}
+    except ValueError:
+        pass
+
+    # Variable reference
+    if re.match(r'^\w+$', text):
+        return {'type': 'variable', 'name': text}
+
+    raise SyntaxError(f"Cannot parse expression: {text}")
+
+
+def validate_block(block):
+    """Check that a parsed block has required structure."""
+    if not block['name']:
+        raise SyntaxError("Block must have a name")
+    if not block['intent']:
+        raise SyntaxError("Block must have an INTENT")
+    if not block['steps']:
+        raise SyntaxError("Block must have at least one STEP")
