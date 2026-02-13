@@ -1,0 +1,35 @@
+BLOCK list_operations
+  INTENT: "demonstrate list creation, access, append, and iteration"
+
+  INPUTS: none
+
+  OUTPUT:
+    total: number
+
+  STEPS:
+    1. SET scores = [10, 20, 30, 40, 50]
+    2. SET first = scores[0]
+    3. SET last = scores[4]
+    4. SET size = LENGTH scores
+    5. PRINT first
+    6. PRINT last
+    7. PRINT size
+    8. APPEND scores 60
+    9. SET new_size = LENGTH scores
+    10. PRINT new_size
+    11. SET total = 0
+    12. SET i = 0
+    13. WHILE i < size DO
+    14.   SET current = scores[i]
+    15.   SET total = total + current
+    16.   SET i = i + 1
+    17. ENDWHILE
+    18. PRINT total
+    19. RETURN total
+
+  PROOF:
+    - first = 10
+    - last = 50
+    - size = 5
+    - new_size = 6
+    - RETURNED total = 150

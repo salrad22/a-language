@@ -3,7 +3,7 @@ import re
 MAX_LOOP_ITERATIONS = 10000
 
 
-def execute(block):
+def execute(block, all_blocks=None):
     """Execute a parsed IR block and return the result."""
     print(f"[BLOCK] {block['name']}")
     print(f"[INTENT] {block['intent']}")
@@ -12,7 +12,7 @@ def execute(block):
     variables = {}
     trace = []
 
-    return_value = execute_steps(block['steps'], variables, trace)
+    return_value = execute_steps(block['steps'], variables, trace, all_blocks)
 
     # Run proof verification
     proof_passed = verify(block, return_value, variables, trace)
@@ -20,7 +20,7 @@ def execute(block):
     return return_value, proof_passed
 
 
-def execute_steps(steps, variables, trace):
+def execute_steps(steps, variables, trace, all_blocks=None):
     """Execute a list of steps. Returns the last RETURN value or None."""
     return_value = None
 
@@ -32,7 +32,7 @@ def execute_steps(steps, variables, trace):
             variables[step['target']] = value
             trace.append({
                 'action': f"SET {step['target']} = {format_value(value)}",
-                'snapshot': dict(variables)
+                'snapshot': snapshot_vars(variables)
             })
 
         elif action == 'PRINT':
@@ -44,7 +44,7 @@ def execute_steps(steps, variables, trace):
             print(format_value(variables[target]))
             trace.append({
                 'action': f"PRINT {target}",
-                'snapshot': dict(variables)
+                'snapshot': snapshot_vars(variables)
             })
 
         elif action == 'RETURN':
@@ -56,21 +56,70 @@ def execute_steps(steps, variables, trace):
             return_value = variables[target]
             trace.append({
                 'action': f"RETURN {target} ({format_value(return_value)})",
-                'snapshot': dict(variables)
+                'snapshot': snapshot_vars(variables)
             })
+
+        elif action == 'APPEND':
+            target = step['target']
+            if target not in variables:
+                raise RuntimeError(
+                    f"APPEND: Variable '{target}' is not defined"
+                )
+            if not isinstance(variables[target], list):
+                raise RuntimeError(
+                    f"APPEND: Variable '{target}' is not a list"
+                )
+            value = evaluate(step['expression'], variables)
+            variables[target].append(value)
+            trace.append({
+                'action': f"APPEND {target} <- {format_value(value)}",
+                'snapshot': snapshot_vars(variables)
+            })
+
+        elif action == 'CALL' or action == 'SET_CALL':
+            block_name = step['block']
+            if not all_blocks or block_name not in all_blocks:
+                raise RuntimeError(f"CALL: Block '{block_name}' not found")
+
+            called_block = all_blocks[block_name]
+
+            # Evaluate arguments and bind to called block's inputs
+            call_vars = {}
+            for arg_name, arg_expr in step['args'].items():
+                call_vars[arg_name] = evaluate(arg_expr, variables)
+
+            args_display = ", ".join(f"{k}={format_value(v)}" for k, v in call_vars.items())
+            trace.append({
+                'action': f"CALL {block_name}({args_display})",
+                'snapshot': snapshot_vars(variables)
+            })
+
+            # Execute the called block with its own scope
+            call_trace = []
+            call_result = execute_steps(
+                called_block['steps'], call_vars, call_trace, all_blocks
+            )
+            trace.extend(call_trace)
+
+            if action == 'SET_CALL':
+                variables[step['target']] = call_result
+                trace.append({
+                    'action': f"SET {step['target']} = {format_value(call_result)} (from {block_name})",
+                    'snapshot': snapshot_vars(variables)
+                })
 
         elif action == 'IF':
             condition_result = evaluate(step['condition'], variables)
             branch = "THEN" if condition_result else "ELSE"
             trace.append({
                 'action': f"IF -> {format_value(condition_result)} -> {branch}",
-                'snapshot': dict(variables)
+                'snapshot': snapshot_vars(variables)
             })
 
             if condition_result:
-                ret = execute_steps(step['then_steps'], variables, trace)
+                ret = execute_steps(step['then_steps'], variables, trace, all_blocks)
             else:
-                ret = execute_steps(step['else_steps'], variables, trace)
+                ret = execute_steps(step['else_steps'], variables, trace, all_blocks)
 
             if ret is not None:
                 return_value = ret
@@ -85,9 +134,9 @@ def execute_steps(steps, variables, trace):
                     )
                 trace.append({
                     'action': f"WHILE iteration {iteration}",
-                    'snapshot': dict(variables)
+                    'snapshot': snapshot_vars(variables)
                 })
-                ret = execute_steps(step['body_steps'], variables, trace)
+                ret = execute_steps(step['body_steps'], variables, trace, all_blocks)
                 if ret is not None:
                     return_value = ret
 
@@ -108,6 +157,35 @@ def evaluate(expression, variables):
         if name not in variables:
             raise RuntimeError(f"Variable '{name}' is not defined")
         return variables[name]
+
+    if expression['type'] == 'list_literal':
+        return [evaluate(item, variables) for item in expression['items']]
+
+    if expression['type'] == 'index':
+        target = expression['target']
+        if target not in variables:
+            raise RuntimeError(f"Variable '{target}' is not defined")
+        collection = variables[target]
+        if not isinstance(collection, list):
+            raise RuntimeError(f"Variable '{target}' is not a list")
+        index = evaluate(expression['index'], variables)
+        if not isinstance(index, (int, float)):
+            raise RuntimeError(f"List index must be a number, got {type(index)}")
+        index = int(index)
+        if index < 0 or index >= len(collection):
+            raise RuntimeError(
+                f"Index {index} out of range for list '{target}' (length {len(collection)})"
+            )
+        return collection[index]
+
+    if expression['type'] == 'length':
+        target = expression['target']
+        if target not in variables:
+            raise RuntimeError(f"Variable '{target}' is not defined")
+        collection = variables[target]
+        if not isinstance(collection, list):
+            raise RuntimeError(f"LENGTH: Variable '{target}' is not a list")
+        return len(collection)
 
     if expression['type'] == 'binary':
         left = evaluate(expression['left'], variables)
@@ -161,10 +239,18 @@ def evaluate(expression, variables):
     raise RuntimeError(f"Unknown expression type: {expression['type']}")
 
 
+def snapshot_vars(variables):
+    """Deep copy variables for trace snapshot so list mutations don't affect history."""
+    return {k: (list(v) if isinstance(v, list) else v) for k, v in variables.items()}
+
+
 def format_value(value):
     """Format a value for display."""
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, list):
+        items = ", ".join(format_value(v) for v in value)
+        return f"[{items}]"
     if isinstance(value, float) and value == int(value):
         return str(int(value))
     return str(value)

@@ -1,6 +1,33 @@
 import re
 
 
+def parse_program(source):
+    """Parse IR source into a list of blocks (multi-block support)."""
+    # Split source into block chunks by finding BLOCK headers
+    lines = source.strip().split('\n')
+    block_chunks = []
+    current_chunk = []
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith('BLOCK ') and current_chunk:
+            block_chunks.append('\n'.join(current_chunk))
+            current_chunk = []
+        current_chunk.append(line)
+
+    if current_chunk:
+        block_chunks.append('\n'.join(current_chunk))
+
+    blocks = {}
+    block_order = []
+    for chunk in block_chunks:
+        block = parse(chunk)
+        blocks[block['name']] = block
+        block_order.append(block['name'])
+
+    return blocks, block_order
+
+
 def parse(source):
     """Parse IR source text into a structured block dictionary."""
     lines = source.strip().split('\n')
@@ -185,6 +212,21 @@ def parse_steps(raw_lines):
 def parse_step(text):
     """Parse a single step into an action dictionary."""
 
+    # SET variable = CALL block_name WITH arg=val, arg=val (must be before generic SET)
+    match = re.match(r'SET\s+(\w+)\s*=\s*CALL\s+(\w+)\s+WITH\s+(.*)', text)
+    if match:
+        target = match.group(1)
+        block_name = match.group(2)
+        args = parse_call_args(match.group(3).strip())
+        return {'action': 'SET_CALL', 'target': target, 'block': block_name, 'args': args}
+
+    # SET variable = CALL block_name (no args)
+    match = re.match(r'SET\s+(\w+)\s*=\s*CALL\s+(\w+)$', text)
+    if match:
+        target = match.group(1)
+        block_name = match.group(2)
+        return {'action': 'SET_CALL', 'target': target, 'block': block_name, 'args': {}}
+
     # SET variable = expression
     match = re.match(r'SET\s+(\w+)\s*=\s*(.*)', text)
     if match:
@@ -192,6 +234,26 @@ def parse_step(text):
         expr_text = match.group(2).strip()
         expression = parse_expression(expr_text)
         return {'action': 'SET', 'target': target, 'expression': expression}
+
+    # CALL block_name WITH arg=val (no return capture)
+    match = re.match(r'CALL\s+(\w+)\s+WITH\s+(.*)', text)
+    if match:
+        block_name = match.group(1)
+        args = parse_call_args(match.group(2).strip())
+        return {'action': 'CALL', 'block': block_name, 'args': args}
+
+    # CALL block_name (no args, no return)
+    match = re.match(r'CALL\s+(\w+)$', text)
+    if match:
+        return {'action': 'CALL', 'block': match.group(1), 'args': {}}
+
+    # APPEND list_var value
+    match = re.match(r'APPEND\s+(\w+)\s+(.*)', text)
+    if match:
+        target = match.group(1)
+        expr_text = match.group(2).strip()
+        expression = parse_expression(expr_text)
+        return {'action': 'APPEND', 'target': target, 'expression': expression}
 
     # PRINT variable
     match = re.match(r'PRINT\s+(\w+)', text)
@@ -206,6 +268,20 @@ def parse_step(text):
     raise SyntaxError(f"Unknown step: {text}")
 
 
+def parse_call_args(text):
+    """Parse CALL arguments: key=value, key=value, ..."""
+    args = {}
+    for pair in split_list_items(text):
+        match = re.match(r'(\w+)\s*=\s*(.*)', pair.strip())
+        if match:
+            name = match.group(1)
+            value_expr = parse_expression(match.group(2).strip())
+            args[name] = value_expr
+        else:
+            raise SyntaxError(f"Invalid CALL argument: {pair}")
+    return args
+
+
 def parse_expression(text):
     """Parse an expression into a structured dictionary."""
 
@@ -213,6 +289,29 @@ def parse_expression(text):
     match = re.match(r'^"(.*)"$', text)
     if match:
         return {'type': 'literal', 'value_type': 'text', 'value': match.group(1)}
+
+    # List literal: [item, item, ...]
+    match = re.match(r'^\[(.*)?\]$', text)
+    if match:
+        inner = match.group(1)
+        if inner is None or inner.strip() == '':
+            return {'type': 'literal', 'value_type': 'list', 'value': []}
+        items = []
+        for item_text in split_list_items(inner):
+            items.append(parse_expression(item_text.strip()))
+        return {'type': 'list_literal', 'items': items}
+
+    # LENGTH variable
+    match = re.match(r'^LENGTH\s+(\w+)$', text)
+    if match:
+        return {'type': 'length', 'target': match.group(1)}
+
+    # Index access: variable[index]
+    match = re.match(r'^(\w+)\[(.+)\]$', text)
+    if match:
+        var_name = match.group(1)
+        index_expr = parse_expression(match.group(2).strip())
+        return {'type': 'index', 'target': var_name, 'index': index_expr}
 
     # Logical: left AND/OR right
     for op in ['AND', 'OR']:
@@ -259,6 +358,37 @@ def parse_expression(text):
 
     # Single atom (number, boolean, or variable)
     return parse_atom(text)
+
+
+def split_list_items(text):
+    """Split comma-separated list items, respecting nested brackets and quotes."""
+    items = []
+    depth = 0
+    current = []
+    in_string = False
+
+    for char in text:
+        if char == '"':
+            in_string = not in_string
+            current.append(char)
+        elif in_string:
+            current.append(char)
+        elif char == '[':
+            depth += 1
+            current.append(char)
+        elif char == ']':
+            depth -= 1
+            current.append(char)
+        elif char == ',' and depth == 0:
+            items.append(''.join(current).strip())
+            current = []
+        else:
+            current.append(char)
+
+    if current:
+        items.append(''.join(current).strip())
+
+    return items
 
 
 def parse_atom(text):

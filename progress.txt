@@ -1,0 +1,85 @@
+==============================
+A-LANGUAE PROJECT PROGRESS LOG
+==============================
+
+SESSION 1 - 2026-02-13
+========================
+
+CONTEXT:
+- New experimental project: an intermediate representation (IR) language
+  designed for LLMs to use as the layer between human intent and machine execution
+- Core idea: current programming languages were designed for humans to type;
+  this IR is designed for LLMs to generate -- optimized for precision, intent
+  capture, and verifiability
+
+COMPLETED:
+- Designed initial IR syntax with BLOCK, INTENT, INPUTS, OUTPUT, STEPS, PROOF sections
+- Built IR parser (src/ir_parser.py) -- reads .ir files into structured dictionaries
+- Built IR interpreter (src/ir_interpreter.py) -- executes blocks, handles variables, verifies proofs
+- Built entry point (src/main.py)
+- Created first program (examples/hello.ir) -- hello world
+- Successfully ran hello world: parser, interpreter, and proof verification all working
+- Added number type and arithmetic expressions (+, -, *, /)
+- Added expression parser (literals, variables, binary operations)
+- Added execution trace debugger (auto-displays on proof failure)
+- Added numeric proof conditions (var = N, var > N, var < N, RETURNED var = N)
+- Created arithmetic example (examples/arithmetic.ir) -- 5 proofs all passing
+- Created debug demo (examples/debug_demo.ir) -- shows trace on intentional failure
+- Created language design foundation document (docs/language-design.md)
+- Set up Python venv (Windows)
+- Decided on scoping (BLOCK is universal unit), debugging (trace on failure),
+  interop (own interpreter now, transpiler later), versioning (VERSION + LLM regen)
+- Added booleans, comparison operators (>, <, >=, <=, ==, !=)
+- Added logical operators (AND, OR, NOT)
+- Added conditionals (IF / ELSE / ENDIF) with nesting support
+- Added loops (WHILE / ENDWHILE) with 10000 iteration safety limit
+- Created conditionals example (examples/conditionals.ir) -- nested grading
+- Created loops example (examples/loops.ir) -- factorial(5) = 120
+- Added list type: literals [1,2,3], index access var[i], APPEND, LENGTH
+- Created lists example (examples/lists.ir) -- iteration, sum, append
+- Added multi-block support: parse_program, CALL with args, SET_CALL for return values
+- Created multi-block example (examples/multi_block.ir) -- order processing with tax+discount
+- Documented 6 levels of PROOF (exact, type, constraint, membership, relationship, existence)
+- PHASE 1 COMPLETE: Language is Turing complete
+- All 7 example programs pass (6 success + 1 intentional failure demo)
+
+KEY DESIGN DECISIONS:
+- Python chosen as implementation language (fast iteration, language design is priority)
+- Interpreter approach (not compiler) -- easier to iterate on language design
+- IR carries INTENT as structural element, not a comment
+- PROOF section is optional but supports 6 levels of verification
+- Failure semantics planned as first-class concept in the language
+- BLOCK is the universal unit (no separate function/class/method concepts)
+- Trace debugger: full variable history on proof failure, no manual debugging needed
+- Own interpreter first for full control; transpiler/WASM later
+- VERSION header planned for files; LLM re-generation as migration path
+- Last block in file is entry point for execution
+
+FILES MODIFIED:
+- examples/hello.ir (created)
+- examples/arithmetic.ir (created)
+- examples/debug_demo.ir (created)
+- examples/conditionals.ir (created)
+- examples/loops.ir (created)
+- examples/lists.ir (created)
+- examples/multi_block.ir (created)
+- src/ir_parser.py (created, multiple updates: expressions, control flow, lists, CALL)
+- src/ir_interpreter.py (created, multiple updates: evaluator, trace, control flow, lists, CALL)
+- src/main.py (created, updated for multi-block)
+- docs/language-design.md (created, updated with proof levels and Phase 1 completion)
+- progress.txt (created)
+
+NEXT STEPS:
+- Phase 2: ON_FAIL failure handling (first-class error semantics)
+- Phase 2: VALIDATE with constraints
+- Phase 2: Semantic types (email, url, etc.)
+- Phase 2: Expanded PROOF implementation (IS type, IN membership, IS NOT empty)
+- Phase 2: Input handling with constraints
+- Consider: git init and first commit
+
+COMMIT MESSAGES:
+- init-ir-language-with-parser-interpreter-and-hello-world-program
+- add-number-arithmetic-expressions-trace-debugger-and-design-doc
+- add-booleans-comparisons-conditionals-while-loops-and-proof-checker-operators
+- add-lists-with-literals-index-append-length-and-iteration
+- add-multi-block-call-with-arguments-and-return-values-phase-1-complete

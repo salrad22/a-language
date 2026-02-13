@@ -1,5 +1,5 @@
 import sys
-from ir_parser import parse
+from ir_parser import parse, parse_program
 from ir_interpreter import execute
 
 
@@ -17,16 +17,20 @@ def main():
         print(f"Error: File '{filepath}' not found")
         sys.exit(1)
 
-    # Parse
+    # Parse all blocks in the file
     try:
-        block = parse(source)
+        blocks, block_order = parse_program(source)
     except SyntaxError as e:
         print(f"Parse error: {e}")
         sys.exit(1)
 
+    # The last block in the file is the entry point
+    entry_name = block_order[-1]
+    entry_block = blocks[entry_name]
+
     # Execute
     try:
-        result, proof_passed = execute(block)
+        result, proof_passed = execute(entry_block, all_blocks=blocks)
     except RuntimeError as e:
         print(f"Runtime error: {e}")
         sys.exit(1)

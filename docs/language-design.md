@@ -73,9 +73,9 @@ The minimum requirements for a computationally complete language:
 - [x] Variables (store and retrieve data)
 - [x] Conditionals (IF / ELSE branching)
 - [x] Loops or Recursion (WHILE loops)
-- [ ] Arbitrary data storage (lists, structures)
+- [x] Arbitrary data storage (lists)
 
-Status: 3 of 4 complete.
+Status: 4 of 4 complete. THE LANGUAGE IS TURING COMPLETE.
 
 
 ## 5. Language Specification
@@ -170,16 +170,69 @@ variable references (x), and binary operations (a + b, x * 2).
 On proof failure, the interpreter displays a full execution TRACE showing
 every step and every variable's state at each point.
 
-### 5.5 Proof Conditions (planned)
+### 5.5 Proof Levels
 
-| Condition | Syntax | Description |
-|-----------|--------|-------------|
-| Return check | RETURNED var = value | Verify return value |
-| Equality | var = value | Verify variable value |
-| Comparison | var > value | Verify numeric comparison |
-| Type check | var IS type | Verify variable type |
-| Constraint | var MATCHES constraint | Verify against constraint |
-| State check | store.count = N | Verify external state |
+PROOF is optional. When absent, the block is "unverified" — valid but flagged.
+When present, proofs can operate at different levels of certainty:
+
+**Level 1: Exact** — known output, full verification
+```
+PROOF:
+  - RETURNED result = 120
+```
+
+**Level 2: Type** — unknown value, known shape
+```
+PROOF:
+  - RETURNED result IS number
+  - name IS text
+  - active IS boolean
+```
+
+**Level 3: Constraint** — unknown value, known bounds
+```
+PROOF:
+  - tax > 0
+  - tax < price
+  - score >= 0
+  - score <= 100
+```
+
+**Level 4: Membership** — value must be one of a set
+```
+PROOF:
+  - grade IN ["A", "B", "C", "F"]
+  - status IN ["active", "inactive", "pending"]
+```
+
+**Level 5: Relationship** — values relate to each other
+```
+PROOF:
+  - output <= input
+  - total = subtotal + tax
+```
+
+**Level 6: Existence** — value is present and non-empty
+```
+PROOF:
+  - RETURNED response IS NOT empty
+```
+
+### 5.5 Proof Conditions (current)
+
+| Condition | Syntax | Status |
+|-----------|--------|--------|
+| Return check | RETURNED var = value | Implemented |
+| Equality | var = value | Implemented |
+| Greater than | var > value | Implemented |
+| Less than | var < value | Implemented |
+| Greater/equal | var >= value | Implemented |
+| Less/equal | var <= value | Implemented |
+| Not equal | var != value | Implemented |
+| Type check | var IS type | Planned |
+| Membership | var IN [values] | Planned |
+| Emptiness | var IS NOT empty | Planned |
+| Relationship | var = expr | Planned |
 
 
 ## 6. Feature Roadmap
@@ -191,8 +244,10 @@ Priority: Make the language capable of expressing any computation.
 2. ~~Boolean type and comparisons (SET flag = x > 5)~~ DONE
 3. ~~Conditionals (IF / ELSE / ENDIF)~~ DONE
 4. ~~Loops (WHILE / ENDWHILE)~~ DONE
-5. Lists
-6. Multi-block programs (CALL)
+5. ~~Lists (literals, index access, APPEND, LENGTH)~~ DONE
+6. ~~Multi-block programs (CALL with arguments, return values)~~ DONE
+
+PHASE 1 COMPLETE.
 
 ### Phase 2: Intent and Safety
 Priority: The features that make this language unique.
