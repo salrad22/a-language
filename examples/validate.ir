@@ -1,0 +1,31 @@
+BLOCK check_age
+  INTENT: "validate user age and classify into category"
+
+  INPUTS: none
+
+  OUTPUT:
+    category: text
+
+  STEPS:
+    1. SET age = 25
+    2. SET name = "Rasha"
+    3. VALIDATE age > 0
+    4. VALIDATE name != ""
+    5. SET items = [1, 2, 3]
+    6. APPEND items 4
+    7. IF age >= 18 THEN
+    8.   SET category = "adult"
+    9. ELSE
+    10.  SET category = "minor"
+    11. ENDIF
+    12. RETURN category
+
+  PROOF:
+    - age IS number
+    - name IS text
+    - category IS text
+    - items IS list
+    - category IN ["adult", "minor"]
+    - name IS NOT empty
+    - items IS NOT empty
+    - category = "adult"

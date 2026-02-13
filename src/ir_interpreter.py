@@ -26,14 +26,38 @@ def execute_steps(steps, variables, trace, all_blocks=None):
 
     for step in steps:
         action = step['action']
+        on_fail = step.get('on_fail')
 
         if action == 'SET':
-            value = evaluate(step['expression'], variables)
+            try:
+                value = evaluate(step['expression'], variables)
+            except RuntimeError as e:
+                if on_fail:
+                    value = handle_on_fail(on_fail, variables, str(e), trace)
+                else:
+                    raise
             variables[step['target']] = value
             trace.append({
                 'action': f"SET {step['target']} = {format_value(value)}",
                 'snapshot': snapshot_vars(variables)
             })
+
+        elif action == 'VALIDATE':
+            result = evaluate(step['condition'], variables)
+            if result:
+                trace.append({
+                    'action': f"VALIDATE -> true",
+                    'snapshot': snapshot_vars(variables)
+                })
+            else:
+                trace.append({
+                    'action': f"VALIDATE -> false (FAILED)",
+                    'snapshot': snapshot_vars(variables)
+                })
+                if on_fail:
+                    handle_on_fail(on_fail, variables, "Validation failed", trace)
+                else:
+                    raise RuntimeError("VALIDATE failed: condition is false")
 
         elif action == 'PRINT':
             target = step['target']
@@ -83,7 +107,6 @@ def execute_steps(steps, variables, trace, all_blocks=None):
 
             called_block = all_blocks[block_name]
 
-            # Evaluate arguments and bind to called block's inputs
             call_vars = {}
             for arg_name, arg_expr in step['args'].items():
                 call_vars[arg_name] = evaluate(arg_expr, variables)
@@ -94,12 +117,17 @@ def execute_steps(steps, variables, trace, all_blocks=None):
                 'snapshot': snapshot_vars(variables)
             })
 
-            # Execute the called block with its own scope
-            call_trace = []
-            call_result = execute_steps(
-                called_block['steps'], call_vars, call_trace, all_blocks
-            )
-            trace.extend(call_trace)
+            try:
+                call_trace = []
+                call_result = execute_steps(
+                    called_block['steps'], call_vars, call_trace, all_blocks
+                )
+                trace.extend(call_trace)
+            except RuntimeError as e:
+                if on_fail:
+                    call_result = handle_on_fail(on_fail, variables, str(e), trace)
+                else:
+                    raise
 
             if action == 'SET_CALL':
                 variables[step['target']] = call_result
@@ -144,6 +172,29 @@ def execute_steps(steps, variables, trace, all_blocks=None):
             raise RuntimeError(f"Unknown action '{action}'")
 
     return return_value
+
+
+def handle_on_fail(on_fail, variables, error_msg, trace):
+    """Handle an ON_FAIL strategy. Returns a default value or raises."""
+    strategy = on_fail['strategy']
+
+    if strategy == 'ABORT':
+        msg = on_fail['message']
+        trace.append({
+            'action': f"ON_FAIL ABORT: {msg} (cause: {error_msg})",
+            'snapshot': snapshot_vars(variables)
+        })
+        raise RuntimeError(f"ABORT: {msg} (cause: {error_msg})")
+
+    elif strategy == 'DEFAULT':
+        value = evaluate(on_fail['expression'], variables)
+        trace.append({
+            'action': f"ON_FAIL DEFAULT: {format_value(value)} (cause: {error_msg})",
+            'snapshot': snapshot_vars(variables)
+        })
+        return value
+
+    raise RuntimeError(f"Unknown ON_FAIL strategy: {strategy}")
 
 
 def evaluate(expression, variables):
@@ -296,6 +347,38 @@ def check_condition(condition, return_value, variables):
         actual = variables.get(var_name)
         return values_equal(actual, expected)
 
+    # variable IS NOT empty
+    match = re.match(r'^(\w+)\s+IS\s+NOT\s+empty$', condition)
+    if match:
+        var_name = match.group(1)
+        actual = variables.get(var_name)
+        if actual is None:
+            return False
+        if isinstance(actual, str):
+            return len(actual) > 0
+        if isinstance(actual, list):
+            return len(actual) > 0
+        return True
+
+    # variable IS type
+    match = re.match(r'^(\w+)\s+IS\s+(\w+)$', condition)
+    if match:
+        var_name = match.group(1)
+        expected_type = match.group(2)
+        actual = variables.get(var_name)
+        return check_type(actual, expected_type)
+
+    # variable IN [values]
+    match = re.match(r'^(\w+)\s+IN\s+\[(.+)\]$', condition)
+    if match:
+        var_name = match.group(1)
+        actual = variables.get(var_name)
+        items_text = match.group(2)
+        items = []
+        for item in items_text.split(','):
+            items.append(parse_proof_value(item.strip()))
+        return actual in items
+
     # Two-char comparison operators (check before single-char)
     for op_str, op_fn in [('>=', lambda a, b: a >= b),
                           ('<=', lambda a, b: a <= b),
@@ -338,6 +421,19 @@ def check_condition(condition, return_value, variables):
         return values_equal(actual, expected)
 
     print(f"  WARNING: Cannot verify condition: {condition}")
+    return False
+
+
+def check_type(value, type_name):
+    """Check if a value matches a named type."""
+    if type_name == 'number':
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    elif type_name == 'text':
+        return isinstance(value, str)
+    elif type_name == 'boolean':
+        return isinstance(value, bool)
+    elif type_name == 'list':
+        return isinstance(value, list)
     return False
 
 

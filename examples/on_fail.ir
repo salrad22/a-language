@@ -1,0 +1,23 @@
+BLOCK safe_divide
+  INTENT: "demonstrate ON_FAIL DEFAULT recovering from division by zero"
+
+  INPUTS: none
+
+  OUTPUT:
+    result: number
+
+  STEPS:
+    1. SET numerator = 100
+    2. SET denominator = 0
+    3. SET result = numerator / denominator
+       ON_FAIL -> DEFAULT 0
+    4. SET safe_result = result + 1
+    5. PRINT result
+    6. PRINT safe_result
+    7. RETURN result
+
+  PROOF:
+    - result = 0
+    - safe_result = 1
+    - result IS number
+    - safe_result IS number

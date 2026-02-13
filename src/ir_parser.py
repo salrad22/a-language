@@ -3,7 +3,6 @@ import re
 
 def parse_program(source):
     """Parse IR source into a list of blocks (multi-block support)."""
-    # Split source into block chunks by finding BLOCK headers
     lines = source.strip().split('\n')
     block_chunks = []
     current_chunk = []
@@ -103,7 +102,11 @@ def parse(source):
         elif current_section == 'steps':
             match = re.match(r'\d+\.\s+(.*)', stripped)
             if match:
+                # Numbered step
                 raw_steps.append(match.group(1).strip())
+            elif stripped.startswith('ON_FAIL'):
+                # ON_FAIL line attaches to previous step
+                raw_steps.append('__ONFAIL__' + stripped)
 
         elif current_section == 'proof':
             if stripped.startswith('-'):
@@ -124,6 +127,10 @@ def parse_steps(raw_lines):
 
     while i < len(raw_lines):
         line = raw_lines[i]
+
+        # Skip ON_FAIL markers without a preceding step
+        if line.startswith('__ONFAIL__'):
+            raise SyntaxError("ON_FAIL without a preceding step")
 
         # IF ... THEN
         match = re.match(r'^IF\s+(.+)\s+THEN$', line)
@@ -198,13 +205,21 @@ def parse_steps(raw_lines):
             })
             continue
 
-        # Skip structural markers that might appear standalone
+        # Structural markers outside control blocks
         if line in ('ELSE', 'ENDIF', 'ENDWHILE'):
             raise SyntaxError(f"Unexpected '{line}' outside of control block")
 
         # Regular step
-        steps.append(parse_step(line))
+        step = parse_step(line)
         i += 1
+
+        # Check if next line is an ON_FAIL attachment
+        if i < len(raw_lines) and raw_lines[i].startswith('__ONFAIL__'):
+            on_fail_text = raw_lines[i][len('__ONFAIL__'):]
+            step['on_fail'] = parse_on_fail(on_fail_text)
+            i += 1
+
+        steps.append(step)
 
     return steps
 
@@ -212,7 +227,7 @@ def parse_steps(raw_lines):
 def parse_step(text):
     """Parse a single step into an action dictionary."""
 
-    # SET variable = CALL block_name WITH arg=val, arg=val (must be before generic SET)
+    # SET variable = CALL block_name WITH arg=val, arg=val
     match = re.match(r'SET\s+(\w+)\s*=\s*CALL\s+(\w+)\s+WITH\s+(.*)', text)
     if match:
         target = match.group(1)
@@ -235,14 +250,20 @@ def parse_step(text):
         expression = parse_expression(expr_text)
         return {'action': 'SET', 'target': target, 'expression': expression}
 
-    # CALL block_name WITH arg=val (no return capture)
+    # VALIDATE condition
+    match = re.match(r'VALIDATE\s+(.*)', text)
+    if match:
+        condition = parse_expression(match.group(1).strip())
+        return {'action': 'VALIDATE', 'condition': condition}
+
+    # CALL block_name WITH arg=val
     match = re.match(r'CALL\s+(\w+)\s+WITH\s+(.*)', text)
     if match:
         block_name = match.group(1)
         args = parse_call_args(match.group(2).strip())
         return {'action': 'CALL', 'block': block_name, 'args': args}
 
-    # CALL block_name (no args, no return)
+    # CALL block_name
     match = re.match(r'CALL\s+(\w+)$', text)
     if match:
         return {'action': 'CALL', 'block': match.group(1), 'args': {}}
@@ -266,6 +287,34 @@ def parse_step(text):
         return {'action': 'RETURN', 'target': match.group(1)}
 
     raise SyntaxError(f"Unknown step: {text}")
+
+
+def parse_on_fail(text):
+    """Parse an ON_FAIL directive into a strategy dictionary."""
+    # Strip prefix
+    if text.startswith('ON_FAIL:'):
+        text = text[8:].strip()
+    elif text.startswith('ON_FAIL ->'):
+        text = text[10:].strip()
+    elif text.startswith('ON_FAIL'):
+        text = text[7:].strip()
+
+    # ABORT "message"
+    match = re.match(r'^ABORT\s+"(.*)"$', text)
+    if match:
+        return {'strategy': 'ABORT', 'message': match.group(1)}
+
+    # ABORT (no message)
+    if text == 'ABORT':
+        return {'strategy': 'ABORT', 'message': 'Operation failed'}
+
+    # DEFAULT expression
+    match = re.match(r'^DEFAULT\s+(.*)', text)
+    if match:
+        expression = parse_expression(match.group(1).strip())
+        return {'strategy': 'DEFAULT', 'expression': expression}
+
+    raise SyntaxError(f"Unknown ON_FAIL strategy: {text}")
 
 
 def parse_call_args(text):
@@ -356,7 +405,7 @@ def parse_expression(text):
             'right': right
         }
 
-    # Single atom (number, boolean, or variable)
+    # Single atom
     return parse_atom(text)
 
 
@@ -392,7 +441,12 @@ def split_list_items(text):
 
 
 def parse_atom(text):
-    """Parse a single value: boolean, number literal, or variable reference."""
+    """Parse a single value: string, boolean, number, or variable reference."""
+
+    # String literal (needed for comparisons like name != "")
+    match = re.match(r'^"(.*)"$', text)
+    if match:
+        return {'type': 'literal', 'value_type': 'text', 'value': match.group(1)}
 
     # Boolean literals
     if text == 'true':

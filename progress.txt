@@ -70,12 +70,7 @@ FILES MODIFIED:
 - progress.txt (created)
 
 NEXT STEPS:
-- Phase 2: ON_FAIL failure handling (first-class error semantics)
-- Phase 2: VALIDATE with constraints
-- Phase 2: Semantic types (email, url, etc.)
-- Phase 2: Expanded PROOF implementation (IS type, IN membership, IS NOT empty)
-- Phase 2: Input handling with constraints
-- Consider: git init and first commit
+- (moved to Session 2)
 
 COMMIT MESSAGES:
 - init-ir-language-with-parser-interpreter-and-hello-world-program
@@ -83,3 +78,67 @@ COMMIT MESSAGES:
 - add-booleans-comparisons-conditionals-while-loops-and-proof-checker-operators
 - add-lists-with-literals-index-append-length-and-iteration
 - add-multi-block-call-with-arguments-and-return-values-phase-1-complete
+
+
+SESSION 2 - 2026-02-14
+========================
+
+CONTEXT:
+- Continuing from Session 1 (Phase 1 complete, Turing complete)
+- Starting Phase 2: Intent and Safety features
+- Goal: ON_FAIL, VALIDATE, expanded PROOF -- the features that make this language unique
+
+COMPLETED:
+- Implemented ON_FAIL failure handling with two strategies:
+  - DEFAULT: recovers from error with a fallback value, execution continues
+  - ABORT: halts execution with clear error chain (cause + message)
+- ON_FAIL attaches to individual steps (not separate try/catch blocks)
+- Parser collects ON_FAIL as __ONFAIL__ markers attached to previous step
+- Interpreter wraps SET and CALL/SET_CALL in try/except to trigger ON_FAIL
+- Implemented VALIDATE step type (guard/assertion that checks conditions mid-execution)
+  - VALIDATE passes: execution continues, logged in trace
+  - VALIDATE fails without ON_FAIL: raises RuntimeError
+  - VALIDATE fails with ON_FAIL: delegates to ABORT or DEFAULT strategy
+- Expanded PROOF verification with 3 new condition types:
+  - IS type: checks value type (number, text, boolean, list)
+  - IN [values]: checks membership in a set
+  - IS NOT empty: checks value is present and non-empty (strings, lists)
+- Created on_fail.ir example -- DEFAULT recovers from division by zero, 4 proofs pass
+- Created on_fail_abort.ir example -- ABORT halts with clear error chain
+- Created validate.ir example -- VALIDATE + all expanded proof types, 8 proofs pass
+- All 10 example programs tested (7 existing + 3 new):
+  - hello.ir: PASS
+  - arithmetic.ir: PASS
+  - conditionals.ir: PASS
+  - loops.ir: PASS
+  - lists.ir: PASS
+  - multi_block.ir: PASS
+  - debug_demo.ir: PASS (intentional failure)
+  - on_fail.ir: PASS (DEFAULT recovery)
+  - on_fail_abort.ir: PASS (ABORT halts as designed)
+  - validate.ir: PASS (8 proof conditions)
+
+KEY DESIGN DECISIONS:
+- ON_FAIL attaches to individual steps, not wrapped around blocks (more precise)
+- ABORT provides full error chain: custom message + underlying cause
+- DEFAULT silently recovers but logs the recovery in trace for debugging
+- VALIDATE is a standalone assertion step (not tied to SET)
+- IS type check excludes booleans from number type (isinstance check order)
+
+FILES MODIFIED:
+- src/ir_parser.py (updated: ON_FAIL collection, parse_on_fail, VALIDATE parsing, string literals in parse_atom)
+- src/ir_interpreter.py (updated: handle_on_fail, VALIDATE handler, ON_FAIL wrapping for SET/CALL, expanded proof conditions, check_type)
+- examples/on_fail.ir (created)
+- examples/on_fail_abort.ir (created)
+- examples/validate.ir (created)
+- progress.txt (updated)
+
+NEXT STEPS:
+- Phase 2 continued: Semantic types (email, url, etc.)
+- Phase 2 continued: Input handling with constraints
+- Update language-design.md with Phase 2 status
+- Consider: git init and first commit
+- Phase 3: Maps, string operations, file I/O, EMIT, PERSIST, modules
+
+COMMIT MESSAGES:
+- add-on-fail-validate-expanded-proof-phase-2-intent-and-safety

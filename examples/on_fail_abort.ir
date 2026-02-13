@@ -1,0 +1,18 @@
+BLOCK strict_divide
+  INTENT: "demonstrate ON_FAIL ABORT stopping execution with clear error"
+
+  INPUTS: none
+
+  OUTPUT:
+    result: number
+
+  STEPS:
+    1. SET numerator = 100
+    2. SET denominator = 0
+    3. VALIDATE denominator > 0
+       ON_FAIL -> ABORT "Division requires a positive denominator"
+    4. SET result = numerator / denominator
+    5. RETURN result
+
+  PROOF:
+    - result IS number

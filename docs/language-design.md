@@ -229,9 +229,9 @@ PROOF:
 | Greater/equal | var >= value | Implemented |
 | Less/equal | var <= value | Implemented |
 | Not equal | var != value | Implemented |
-| Type check | var IS type | Planned |
-| Membership | var IN [values] | Planned |
-| Emptiness | var IS NOT empty | Planned |
+| Type check | var IS type | Implemented |
+| Membership | var IN [values] | Implemented |
+| Emptiness | var IS NOT empty | Implemented |
 | Relationship | var = expr | Planned |
 
 
@@ -252,10 +252,10 @@ PHASE 1 COMPLETE.
 ### Phase 2: Intent and Safety
 Priority: The features that make this language unique.
 
-7. ON_FAIL failure handling
-8. VALIDATE with constraints
+7. ~~ON_FAIL failure handling (ABORT + DEFAULT strategies)~~ DONE
+8. ~~VALIDATE with constraints~~ DONE
 9. Semantic types (email, url, etc.)
-10. Expanded PROOF conditions
+10. ~~Expanded PROOF conditions (IS type, IN membership, IS NOT empty)~~ DONE
 11. Input handling with constraints
 
 ### Phase 3: Real-World Capability
@@ -316,3 +316,6 @@ verification live here.
 | 2026-02-13 | Own interpreter first | Full control over unique features (tracing, proofs) |
 | 2026-02-13 | VERSION in files | Future-proofing with LLM re-generation as migration path |
 | 2026-02-13 | Numbers + arithmetic | First expansion: expressions, binary ops, numeric proofs |
+| 2026-02-14 | ON_FAIL per-step attachment | More precise than try/catch blocks -- each step owns its failure |
+| 2026-02-14 | ABORT shows cause chain | Custom message + underlying error, full diagnostic path |
+| 2026-02-14 | VALIDATE as standalone step | Guard/assertion independent from SET, checks conditions inline |
