@@ -1,0 +1,29 @@
+BLOCK compound_interest
+  INTENT: "calculate compound interest on $1000 at 5% annual rate for 10 years"
+
+  INPUTS: none
+
+  OUTPUT:
+    total: number
+
+  STEPS:
+    1. SET principal = 1000
+    2. SET rate = 0.05
+    3. SET years = 10
+    4. SET multiplier = 1 + rate
+    5. SET total = principal
+    6. SET i = 0
+    7. WHILE i < years DO
+    8.   SET total = total * multiplier
+    9.   SET i = i + 1
+    10. ENDWHILE
+    11. SET interest_earned = total - principal
+    12. PRINT total
+    13. PRINT interest_earned
+    14. RETURN total
+
+  PROOF:
+    - total IS number
+    - total > 1000
+    - interest_earned IS number
+    - interest_earned > 0
