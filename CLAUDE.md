@@ -56,11 +56,14 @@ BLOCK block_name
 |------|--------|-------------|
 | SET | `SET var = expression` | Assign a value |
 | SET key | `SET map.key = expression` | Set a map key |
+| SET index | `SET list[i] = expression` | Set a list element by index |
+| SET index key | `SET list[i].key = expression` | Set a key on a list element |
 | SET CALL | `SET var = CALL block WITH arg=val` | Call block and store result |
 | VALIDATE | `VALIDATE condition` | Assert condition is true |
 | PRINT | `PRINT var` | Output variable to console |
 | RETURN | `RETURN var` | Return value from block |
 | APPEND | `APPEND list_var expression` | Add to list |
+| REMOVE | `REMOVE list_var expression` | Remove first matching item from list |
 | CALL | `CALL block WITH arg=val` | Call another block |
 | IF | `IF condition THEN ... ELSE ... ENDIF` | Conditional (all lines numbered) |
 | WHILE | `WHILE condition DO ... ENDWHILE` | Loop (all lines numbered) |
@@ -80,6 +83,7 @@ BLOCK block_name
 - **Type check**: `x IS number`, `email IS email`, `val IS NOT empty`
 - **String ops**: `UPPER var`, `LOWER var`, `TRIM var`, `CONCAT expr1 expr2`, `CONTAINS var "sub"`, `REPLACE var "old" "new"`, `SPLIT var ","`, `JOIN var " "`, `SUBSTRING var 0 5`
 - **Collection ops**: `LENGTH var`, `KEYS var`, `HAS_KEY var "key"`, `var[index]`, `var.key`
+- **Chained access**: `list[i].key` (read a key from a list element)
 
 ### Proof Conditions (each line starts with `- `)
 - `var = value` -- equality

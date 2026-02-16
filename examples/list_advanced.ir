@@ -1,0 +1,46 @@
+BLOCK list_advanced
+  INTENT: "demonstrate advanced list operations with maps"
+
+  INPUTS: none
+
+  OUTPUT:
+    todos: list
+
+  STEPS:
+    # Build a list of todo maps
+    1. SET todos = []
+    2. APPEND todos {task: "buy milk", done: false}
+    3. APPEND todos {task: "write code", done: false}
+    4. APPEND todos {task: "read book", done: false}
+    5. PRINT todos
+
+    # Mark the second todo as done using SET list[i].key
+    6. SET todos[1].done = true
+    7. PRINT todos
+
+    # Replace the third todo entirely using SET list[i]
+    8. SET todos[2] = {task: "go for a walk", done: false}
+    9. PRINT todos
+
+    # Read a field using list[i].key in a condition
+    10. IF todos[1].done == true THEN
+    11.   SET status = "second task is done"
+    12. ELSE
+    13.   SET status = "second task is not done"
+    14. ENDIF
+    15. PRINT status
+
+    # Remove the first todo by value
+    16. SET first = todos[0]
+    17. REMOVE todos first
+    18. PRINT todos
+
+    # Verify final state
+    19. SET count = LENGTH todos
+    20. PRINT count
+    21. RETURN todos
+
+  PROOF:
+    - todos IS list
+    - count = 2
+    - status = "second task is done"

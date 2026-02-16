@@ -1,6 +1,7 @@
 import re
 import json
 import os
+import copy
 
 MAX_LOOP_ITERATIONS = 10000
 
@@ -160,6 +161,77 @@ def execute_steps(steps, variables, trace, all_blocks=None, events=None):
             variables[target].append(value)
             trace.append({
                 'action': f"APPEND {target} <- {format_value(value)}",
+                'snapshot': snapshot_vars(variables)
+            })
+
+        elif action == 'REMOVE':
+            target = step['target']
+            if target not in variables:
+                raise RuntimeError(
+                    f"REMOVE: Variable '{target}' is not defined"
+                )
+            if not isinstance(variables[target], list):
+                raise RuntimeError(
+                    f"REMOVE: Variable '{target}' is not a list"
+                )
+            try:
+                value = evaluate(step['expression'], variables)
+                variables[target].remove(value)
+            except (ValueError, RuntimeError) as e:
+                if on_fail:
+                    handle_on_fail(on_fail, variables, str(e), trace)
+                else:
+                    if isinstance(e, ValueError):
+                        raise RuntimeError(f"REMOVE: Item not found in list '{target}'")
+                    raise
+            trace.append({
+                'action': f"REMOVE {target} <- {format_value(value)}",
+                'snapshot': snapshot_vars(variables)
+            })
+
+        elif action == 'SET_INDEX':
+            target = step['target']
+            if target not in variables:
+                raise RuntimeError(f"SET_INDEX: Variable '{target}' is not defined")
+            if not isinstance(variables[target], list):
+                raise RuntimeError(f"SET_INDEX: Variable '{target}' is not a list")
+            index = evaluate(step['index'], variables)
+            if not isinstance(index, (int, float)):
+                raise RuntimeError(f"SET_INDEX: Index must be a number, got {type(index)}")
+            index = int(index)
+            if index < 0 or index >= len(variables[target]):
+                raise RuntimeError(
+                    f"SET_INDEX: Index {index} out of range for list '{target}' (length {len(variables[target])})"
+                )
+            value = evaluate(step['expression'], variables)
+            variables[target][index] = value
+            trace.append({
+                'action': f"SET {target}[{index}] = {format_value(value)}",
+                'snapshot': snapshot_vars(variables)
+            })
+
+        elif action == 'SET_INDEX_KEY':
+            target = step['target']
+            if target not in variables:
+                raise RuntimeError(f"SET_INDEX_KEY: Variable '{target}' is not defined")
+            if not isinstance(variables[target], list):
+                raise RuntimeError(f"SET_INDEX_KEY: Variable '{target}' is not a list")
+            index = evaluate(step['index'], variables)
+            if not isinstance(index, (int, float)):
+                raise RuntimeError(f"SET_INDEX_KEY: Index must be a number, got {type(index)}")
+            index = int(index)
+            if index < 0 or index >= len(variables[target]):
+                raise RuntimeError(
+                    f"SET_INDEX_KEY: Index {index} out of range for list '{target}' (length {len(variables[target])})"
+                )
+            item = variables[target][index]
+            if not isinstance(item, dict):
+                raise RuntimeError(f"SET_INDEX_KEY: Element at index {index} of '{target}' is not a map")
+            key = step['key']
+            value = evaluate(step['expression'], variables)
+            item[key] = value
+            trace.append({
+                'action': f"SET {target}[{index}].{key} = {format_value(value)}",
                 'snapshot': snapshot_vars(variables)
             })
 
@@ -386,6 +458,29 @@ def evaluate(expression, variables):
             raise RuntimeError(f"Key '{key}' not found in map '{target}'")
         return obj[key]
 
+    if expression['type'] == 'index_dot':
+        target = expression['target']
+        if target not in variables:
+            raise RuntimeError(f"Variable '{target}' is not defined")
+        collection = variables[target]
+        if not isinstance(collection, list):
+            raise RuntimeError(f"Variable '{target}' is not a list")
+        index = evaluate(expression['index'], variables)
+        if not isinstance(index, (int, float)):
+            raise RuntimeError(f"List index must be a number, got {type(index)}")
+        index = int(index)
+        if index < 0 or index >= len(collection):
+            raise RuntimeError(
+                f"Index {index} out of range for list '{target}' (length {len(collection)})"
+            )
+        item = collection[index]
+        if not isinstance(item, dict):
+            raise RuntimeError(f"Element at index {index} of '{target}' is not a map")
+        key = expression['key']
+        if key not in item:
+            raise RuntimeError(f"Key '{key}' not found in element {index} of '{target}'")
+        return item[key]
+
     if expression['type'] == 'keys':
         target = expression['target']
         if target not in variables:
@@ -541,15 +636,7 @@ def evaluate(expression, variables):
 
 def snapshot_vars(variables):
     """Deep copy variables for trace snapshot so mutations don't affect history."""
-    result = {}
-    for k, v in variables.items():
-        if isinstance(v, list):
-            result[k] = list(v)
-        elif isinstance(v, dict):
-            result[k] = dict(v)
-        else:
-            result[k] = v
-    return result
+    return copy.deepcopy(variables)
 
 
 def format_value(value):

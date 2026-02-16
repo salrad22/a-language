@@ -130,6 +130,39 @@ def check_steps(steps, defined_vars, block_name, all_blocks, depth=0):
                 check_expression_vars(step['expression'], defined_vars, block_name)
             )
 
+        elif action == 'REMOVE':
+            if step['target'] not in defined_vars:
+                issues.append(
+                    error(f"[{block_name}] REMOVE on undefined variable '{step['target']}'")
+                )
+            issues.extend(
+                check_expression_vars(step['expression'], defined_vars, block_name)
+            )
+
+        elif action == 'SET_INDEX':
+            if step['target'] not in defined_vars:
+                issues.append(
+                    error(f"[{block_name}] SET_INDEX on undefined variable '{step['target']}'")
+                )
+            issues.extend(
+                check_expression_vars(step['index'], defined_vars, block_name)
+            )
+            issues.extend(
+                check_expression_vars(step['expression'], defined_vars, block_name)
+            )
+
+        elif action == 'SET_INDEX_KEY':
+            if step['target'] not in defined_vars:
+                issues.append(
+                    error(f"[{block_name}] SET_INDEX_KEY on undefined variable '{step['target']}'")
+                )
+            issues.extend(
+                check_expression_vars(step['index'], defined_vars, block_name)
+            )
+            issues.extend(
+                check_expression_vars(step['expression'], defined_vars, block_name)
+            )
+
         elif action == 'CALL':
             block_ref = step['block']
             if block_ref not in all_blocks:
@@ -224,6 +257,13 @@ def check_expression_vars(expr, defined_vars, block_name):
         if expr['target'] not in defined_vars:
             issues.append(
                 error(f"[{block_name}] Index on undefined variable '{expr['target']}'")
+            )
+        issues.extend(check_expression_vars(expr['index'], defined_vars, block_name))
+
+    elif expr_type == 'index_dot':
+        if expr['target'] not in defined_vars:
+            issues.append(
+                error(f"[{block_name}] Index-dot access on undefined variable '{expr['target']}'")
             )
         issues.extend(check_expression_vars(expr['index'], defined_vars, block_name))
 

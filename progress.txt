@@ -219,7 +219,14 @@ LLM INTEGRATION (CLAUDE.MD APPROACH):
 - examples/generated/ directory for LLM-generated programs
 - The "pipeline" is the conversation itself -- human speaks intent, LLM generates IR
 
+ARTICLE:
+- Draft 1 written at docs/article-draft-1.md
+- Title: "What If Programming Languages Were Never Meant for Us?"
+- Medium article series, Part 1 covers the full story from thesis to Phase 4
+- User reviewing and will iterate
+
 NEXT STEPS:
+- User reviewing article draft, will iterate
 - Test with fresh agent session (user will open new session to verify)
 - git init and first commit (the project has never been committed)
 - Consider: web-based playground / REPL
@@ -232,3 +239,70 @@ COMMIT MESSAGES:
 - add-maps-strings-file-io-events-persist-modules-phase-3-complete
 - add-bnf-grammar-llm-prompts-validator-explainer-phase-4-complete
 - add-claude-md-with-ir-generation-workflow-and-syntax-reference
+
+
+SESSION 3 - 2026-02-16
+========================
+
+CONTEXT:
+- TODO app agent exposed 3 language gaps + 1 trace bug
+- Needed: REMOVE, SET list[i], SET list[i].key, list[i].key reads, deepcopy trace fix
+- Also: README.md for the project
+
+COMPLETED:
+- Parser (ir_parser.py):
+  - Added SET_INDEX_KEY: SET list[i].key = expression (most specific, before SET_INDEX)
+  - Added SET_INDEX: SET list[i] = expression (before SET_KEY)
+  - Added REMOVE: REMOVE list_var expression (before PRINT)
+  - Added index_dot atom: list[i].key read access (before dot_access in parse_atom)
+- Interpreter (ir_interpreter.py):
+  - Added REMOVE handler: evaluates expression, removes first match, ON_FAIL support
+  - Added SET_INDEX handler: bounds/type checking, assigns to list[index]
+  - Added SET_INDEX_KEY handler: bounds/type checking, assigns to list[index].key
+  - Added index_dot evaluator: reads list[index].key with full validation
+  - Fixed snapshot_vars: replaced shallow copy with copy.deepcopy() to fix trace corruption
+    when lists contain mutable objects (dicts)
+- Validator (ir_validator.py):
+  - Added REMOVE, SET_INDEX, SET_INDEX_KEY action handlers in check_steps()
+  - Added index_dot expression handler in check_expression_vars()
+- Explainer (ir_explainer.py):
+  - Added REMOVE, SET_INDEX, SET_INDEX_KEY step explanations
+  - Added index_dot expression explanation
+- Grammar (docs/grammar.bnf):
+  - Added set_index_step, set_index_key_step, remove_step productions
+  - Added index_dot_access to atom alternatives
+- Documentation:
+  - Updated CLAUDE.md, docs/CLAUDE.md.template, src/llm_prompts.py with new step types
+  - Added chained access (list[i].key) to expression types
+- Created examples/list_advanced.ir -- tests all new features, 3 proofs pass
+- Created README.md -- project overview, thesis, quick example, getting started, features
+- Regression: all 18 existing examples pass, no regressions
+
+KEY DESIGN DECISIONS:
+- SET_INDEX_KEY parsed before SET_INDEX (most specific pattern first)
+- SET_INDEX parsed before SET_KEY (bracket syntax before dot syntax)
+- REMOVE uses Python list.remove() (first occurrence, value equality)
+- index_dot returns the value directly (read-only chained access)
+- deepcopy fixes trace corruption when list elements are dicts that get mutated
+
+FILES MODIFIED:
+- src/ir_parser.py (added SET_INDEX_KEY, SET_INDEX, REMOVE, index_dot)
+- src/ir_interpreter.py (added REMOVE, SET_INDEX, SET_INDEX_KEY, index_dot handlers; fixed snapshot_vars with deepcopy)
+- src/ir_validator.py (added REMOVE, SET_INDEX, SET_INDEX_KEY, index_dot checks)
+- src/ir_explainer.py (added REMOVE, SET_INDEX, SET_INDEX_KEY, index_dot explanations)
+- docs/grammar.bnf (added new productions)
+- CLAUDE.md (added new step types and chained access)
+- docs/CLAUDE.md.template (added new step types and chained access)
+- src/llm_prompts.py (added new step types and chained access)
+- examples/list_advanced.ir (created)
+- README.md (created)
+- progress.txt (updated)
+
+NEXT STEPS:
+- git init and first commit
+- Web-based playground / REPL
+- Transpiler to Python/JS for production use
+- Package/distribute as CLI tool (pip install)
+
+COMMIT MESSAGES:
+- add-remove-set-index-set-index-key-index-dot-access-deepcopy-fix-and-readme

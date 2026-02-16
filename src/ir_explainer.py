@@ -124,6 +124,24 @@ def explain_steps(steps, indent=1):
             expr = explain_expression(step['expression'])
             lines.append(f"{prefix}{i}. Append {expr} to the list `{target}`")
 
+        elif action == 'REMOVE':
+            target = step['target']
+            expr = explain_expression(step['expression'])
+            lines.append(f"{prefix}{i}. Remove {expr} from the list `{target}`")
+
+        elif action == 'SET_INDEX':
+            target = step['target']
+            idx = explain_expression(step['index'])
+            expr = explain_expression(step['expression'])
+            lines.append(f"{prefix}{i}. Set element {idx} of `{target}` to {expr}")
+
+        elif action == 'SET_INDEX_KEY':
+            target = step['target']
+            idx = explain_expression(step['index'])
+            key = step['key']
+            expr = explain_expression(step['expression'])
+            lines.append(f"{prefix}{i}. Set `{target}[{idx}].{key}` to {expr}")
+
         elif action == 'CALL':
             block = step['block']
             args = explain_call_args(step['args'])
@@ -232,6 +250,10 @@ def explain_expression(expr):
     if expr['type'] == 'index':
         idx = explain_expression(expr['index'])
         return f"element {idx} of `{expr['target']}`"
+
+    if expr['type'] == 'index_dot':
+        idx = explain_expression(expr['index'])
+        return f"the `{expr['key']}` of element {idx} of `{expr['target']}`"
 
     if expr['type'] == 'dot_access':
         return f"`{expr['target']}.{expr['key']}`"

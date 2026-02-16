@@ -42,6 +42,8 @@ step_number     ::= integer
 
 step_body       ::= set_step
                    | set_key_step
+                   | set_index_step
+                   | set_index_key_step
                    | set_call_step
                    | validate_step
                    | print_step
@@ -55,10 +57,15 @@ step_body       ::= set_step
                    | load_step
                    | read_file_step
                    | write_file_step
+                   | remove_step
 
 set_step        ::= 'SET' identifier '=' expression
 
 set_key_step    ::= 'SET' identifier '.' identifier '=' expression
+
+set_index_step  ::= 'SET' identifier '[' expression ']' '=' expression
+
+set_index_key_step ::= 'SET' identifier '[' expression ']' '.' identifier '=' expression
 
 set_call_step   ::= 'SET' identifier '=' 'CALL' identifier call_args?
 
@@ -96,6 +103,8 @@ read_file_step  ::= 'READ_FILE' identifier (string_literal | identifier)
 
 write_file_step ::= 'WRITE_FILE' (string_literal | identifier) identifier
 
+remove_step     ::= 'REMOVE' identifier expression
+
 on_fail         ::= 'ON_FAIL' '->' on_fail_strategy
 
 on_fail_strategy ::= 'ABORT' string_literal?
@@ -129,6 +138,7 @@ atom            ::= string_literal
                    | length_expr
                    | keys_expr
                    | has_key_expr
+                   | index_dot_access
                    | index_access
                    | dot_access
                    | variable
@@ -148,6 +158,8 @@ list_literal    ::= '[' (expression (',' expression)*)? ']'
 map_literal     ::= '{' (map_entry (',' map_entry)*)? '}'
 
 map_entry       ::= identifier ':' expression
+
+index_dot_access ::= identifier '[' expression ']' '.' identifier
 
 index_access    ::= identifier '[' expression ']'
 

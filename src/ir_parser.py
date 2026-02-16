@@ -281,6 +281,27 @@ def parse_step(text):
         block_name = match.group(2)
         return {'action': 'SET_CALL', 'target': target, 'block': block_name, 'args': {}}
 
+    # SET list[index].key = expression (chained index + dot assignment)
+    match = re.match(r'SET\s+(\w+)\[(.+)\]\.(\w+)\s*=\s*(.*)', text)
+    if match:
+        target = match.group(1)
+        index_text = match.group(2).strip()
+        key = match.group(3)
+        expr_text = match.group(4).strip()
+        index_expr = parse_expression(index_text)
+        expression = parse_expression(expr_text)
+        return {'action': 'SET_INDEX_KEY', 'target': target, 'index': index_expr, 'key': key, 'expression': expression}
+
+    # SET list[index] = expression (index assignment)
+    match = re.match(r'SET\s+(\w+)\[(.+)\]\s*=\s*(.*)', text)
+    if match:
+        target = match.group(1)
+        index_text = match.group(2).strip()
+        expr_text = match.group(3).strip()
+        index_expr = parse_expression(index_text)
+        expression = parse_expression(expr_text)
+        return {'action': 'SET_INDEX', 'target': target, 'index': index_expr, 'expression': expression}
+
     # SET map.key = expression (dot assignment)
     match = re.match(r'SET\s+(\w+)\.(\w+)\s*=\s*(.*)', text)
     if match:
@@ -323,6 +344,14 @@ def parse_step(text):
         expr_text = match.group(2).strip()
         expression = parse_expression(expr_text)
         return {'action': 'APPEND', 'target': target, 'expression': expression}
+
+    # REMOVE list_var expression
+    match = re.match(r'REMOVE\s+(\w+)\s+(.*)', text)
+    if match:
+        target = match.group(1)
+        expr_text = match.group(2).strip()
+        expression = parse_expression(expr_text)
+        return {'action': 'REMOVE', 'target': target, 'expression': expression}
 
     # PRINT variable
     match = re.match(r'PRINT\s+(\w+)', text)
@@ -683,6 +712,14 @@ def parse_atom(text):
             return {'type': 'literal', 'value_type': 'number', 'value': int(text)}
     except ValueError:
         pass
+
+    # Index-dot access: list[index].key
+    match = re.match(r'^(\w+)\[(.+)\]\.(\w+)$', text)
+    if match:
+        target = match.group(1)
+        index_expr = parse_expression(match.group(2).strip())
+        key = match.group(3)
+        return {'type': 'index_dot', 'target': target, 'index': index_expr, 'key': key}
 
     # Dot access: map.key
     match = re.match(r'^(\w+)\.(\w+)$', text)

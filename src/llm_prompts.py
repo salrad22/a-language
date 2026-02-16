@@ -32,10 +32,13 @@ consists of BLOCKs that declare intent, inputs, outputs, steps, and proof condit
 ## Step Types
 - SET var = expression
 - SET map.key = expression
+- SET list[index] = expression
+- SET list[index].key = expression
 - PRINT var
 - RETURN var
 - VALIDATE condition
 - APPEND list_var expression
+- REMOVE list_var expression
 - IF condition THEN ... ELSE ... ENDIF
 - WHILE condition DO ... ENDWHILE
 - CALL block_name WITH arg=val
@@ -58,6 +61,7 @@ consists of BLOCKs that declare intent, inputs, outputs, steps, and proof condit
   CONTAINS var "sub", REPLACE var "old" "new",
   SPLIT var ",", JOIN var " ", SUBSTRING var 0 5
 - Collection: LENGTH var, KEYS var, HAS_KEY var "key", var[index], var.key
+- Chained access: list[index].key
 
 ## Proof Conditions (after - dash)
 - var = value (equality)

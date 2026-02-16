@@ -1,0 +1,106 @@
+# Project powered by A-Languae
+
+## Setup
+The A-Languae engine lives at: `C:/users/rasha/a-languae`
+
+Set this variable for all commands:
+- **Engine path**: `/mnt/c/users/rasha/a-languae` (WSL) or `C:\users\rasha\a-languae` (Windows)
+- **Python**: `/mnt/c/users/rasha/a-languae/venv/Scripts/python.exe`
+
+## How This Works
+When the user describes a task in natural language, you:
+
+1. **Generate** a `.ir` file implementing the task, save it to `programs/<descriptive_name>.ir` in THIS project
+2. **Validate**: Run `/mnt/c/users/rasha/a-languae/venv/Scripts/python.exe /mnt/c/users/rasha/a-languae/src/ir_validator.py programs/<name>.ir`
+3. **Fix**: If validation fails, fix the `.ir` file and re-validate
+4. **Execute**: Run `/mnt/c/users/rasha/a-languae/venv/Scripts/python.exe /mnt/c/users/rasha/a-languae/src/main.py programs/<name>.ir [key=value inputs]`
+5. **Explain** (if asked): Run `/mnt/c/users/rasha/a-languae/venv/Scripts/python.exe /mnt/c/users/rasha/a-languae/src/ir_explainer.py programs/<name>.ir`
+
+Always show the user the generated `.ir` code and the execution results.
+
+## A-Languae Syntax Reference
+
+### Program Structure
+```
+IMPORT "path/to/other.ir"    # optional, load blocks from other files
+
+BLOCK block_name
+  INTENT: "why this block exists"
+
+  INPUTS:
+    param1: type
+    param2: type
+  # or: INPUTS: none
+
+  OUTPUT:
+    result: type
+
+  STEPS:
+    1. step one
+    2. step two
+       ON_FAIL -> strategy    # optional, attaches to previous step
+    3. step three
+
+  PROOF:                      # optional but recommended
+    - condition1
+    - condition2
+```
+
+### Data Types
+- `text` -- string literals: `"hello"`
+- `number` -- integer or decimal: `42`, `3.14`
+- `boolean` -- `true`, `false`
+- `list` -- ordered collection: `[1, 2, 3]`
+- `map` -- key-value pairs: `{name: "Rasha", age: 30}`
+- Semantic types for validation: `email`, `url`
+
+### Step Types
+| Step | Syntax | Description |
+|------|--------|-------------|
+| SET | `SET var = expression` | Assign a value |
+| SET key | `SET map.key = expression` | Set a map key |
+| SET index | `SET list[i] = expression` | Set a list element by index |
+| SET index key | `SET list[i].key = expression` | Set a key on a list element |
+| SET CALL | `SET var = CALL block WITH arg=val` | Call block and store result |
+| VALIDATE | `VALIDATE condition` | Assert condition is true |
+| PRINT | `PRINT var` | Output variable to console |
+| RETURN | `RETURN var` | Return value from block |
+| APPEND | `APPEND list_var expression` | Add to list |
+| REMOVE | `REMOVE list_var expression` | Remove first matching item from list |
+| CALL | `CALL block WITH arg=val` | Call another block |
+| IF | `IF condition THEN ... ELSE ... ENDIF` | Conditional (all lines numbered) |
+| WHILE | `WHILE condition DO ... ENDWHILE` | Loop (all lines numbered) |
+| EMIT | `EMIT "event_name" var` | Emit a named event |
+| PERSIST | `PERSIST var TO "store"` | Save to JSON store |
+| LOAD | `LOAD var FROM "store"` | Load from JSON store |
+| READ_FILE | `READ_FILE var "path"` | Read file contents |
+| WRITE_FILE | `WRITE_FILE "path" var` | Write to file |
+| ON_FAIL | `ON_FAIL -> ABORT "msg"` or `ON_FAIL -> DEFAULT expr` | Error handler (unnumbered, attaches to previous step) |
+
+### Expression Types
+- **Literals**: `"hello"`, `42`, `3.14`, `true`, `false`, `[1, 2]`, `{k: "v"}`
+- **Variables**: `x`, `name`, `my_list`
+- **Arithmetic**: `x + y`, `a - b`, `n * 2`, `total / count`
+- **Comparison**: `x > 5`, `name != ""`, `age >= 18`, `x == y`, `a <= b`
+- **Logical**: `x > 0 AND y > 0`, `a OR b`, `NOT done`
+- **Type check**: `x IS number`, `email IS email`, `val IS NOT empty`
+- **String ops**: `UPPER var`, `LOWER var`, `TRIM var`, `CONCAT expr1 expr2`, `CONTAINS var "sub"`, `REPLACE var "old" "new"`, `SPLIT var ","`, `JOIN var " "`, `SUBSTRING var 0 5`
+- **Collection ops**: `LENGTH var`, `KEYS var`, `HAS_KEY var "key"`, `var[index]`, `var.key`
+- **Chained access**: `list[i].key` (read a key from a list element)
+
+### Proof Conditions (each line starts with `- `)
+- `var = value` -- equality
+- `var > value`, `var < value`, `var >= value`, `var <= value`, `var != value`
+- `RETURNED var = value` -- check return value
+- `var IS type` -- type check (number, text, boolean, list, map, email, url)
+- `var IS NOT type` -- negated type check
+- `var IS NOT empty` -- existence check
+- `var IN [val1, val2, val3]` -- membership
+
+### Critical Rules
+1. **Every step line MUST be numbered** -- including IF, ELSE, ENDIF, WHILE, ENDWHILE
+2. **ON_FAIL is the ONLY unnumbered line** -- it attaches to the step above it
+3. **Last block in the file is the entry point**
+4. **INTENT is required** -- every block must declare why it exists
+5. **SET_CALL before SET** -- `SET x = CALL block` is SET_CALL, not a regular SET
+6. **Inputs via CLI**: append `key=value` pairs after the file path
