@@ -1,0 +1,19 @@
+BLOCK calculate_total
+  INTENT: "calculate order total with tax"
+
+  INPUTS:
+    price: number
+    tax_rate: number
+
+  OUTPUT:
+    total: number
+
+  STEPS:
+    1. SET multiplier = 1 + tax_rate
+    2. SET total = price * multiplier
+    3. PRINT total
+    4. RETURN total
+
+  PROOF:
+    - total IS number
+    - total > 0

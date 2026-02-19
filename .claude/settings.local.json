@@ -9,7 +9,9 @@
       "Bash(venv/Scripts/python.exe:*)",
       "Bash(done)",
       "Bash(for f in examples/hello.ir examples/arithmetic.ir examples/conditionals.ir examples/loops.ir examples/lists.ir examples/multi_block.ir examples/debug_demo.ir examples/on_fail.ir examples/on_fail_abort.ir examples/validate.ir examples/semantic_types.ir examples/inputs.ir examples/maps.ir examples/strings.ir examples/file_io.ir examples/events.ir)",
-      "Bash(for f in examples/persist.ir examples/modules.ir)"
+      "Bash(for f in examples/persist.ir examples/modules.ir)",
+      "WebSearch",
+      "mcp__plugin_playwright_playwright__browser_navigate"
     ]
   }
 }
